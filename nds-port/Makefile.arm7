@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: CC0-1.0
+# Custom 32-bit ARM7 build for Hangu DS (compiled in -marm mode for full NTR/DraStic compatibility)
+
+export BLOCKSDS			?= /opt/wonderful/thirdparty/blocksds/core
+export BLOCKSDSEXT		?= /opt/wonderful/thirdparty/blocksds/external
+export WONDERFUL_TOOLCHAIN	?= /opt/wonderful
+ARM_NONE_EABI_PATH	?= $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-arm-none-eabi/bin/
+
+SOURCEDIRS	:= arm7/source
+INCLUDEDIRS	:= include
+LIBS		:= -lnds7 -lc
+LIBDIRS		:= $(BLOCKSDS)/libs/libnds
+
+NAME		:= arm7
+BUILDDIR	:= build/$(NAME)
+ELF		:= build/$(NAME).elf
+MAP		:= build/$(NAME).map
+
+PREFIX		:= $(ARM_NONE_EABI_PATH)arm-none-eabi-
+CC		:= $(PREFIX)gcc
+LD		:= $(PREFIX)gcc
+MKDIR		:= mkdir
+RM		:= rm -rf
+
+SOURCES_C	:= $(shell find -L $(SOURCEDIRS) -name "*.c")
+OBJS		:= $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_C)))
+DEPS		:= $(OBJS:.o=.d)
+
+DEFINES		:= -D__NDS__ -D__BLOCKSDS__ -DARM7
+ARCH		:= -marm -mcpu=arm7tdmi
+SPECS		:= $(BLOCKSDS)/sys/crts/ds_arm7.specs
+
+INCLUDEFLAGS	:= $(foreach path,$(INCLUDEDIRS),-I$(path)) \
+		   $(foreach path,$(LIBDIRS),-I$(path)/include)
+LIBDIRSFLAGS	:= $(foreach path,$(LIBDIRS),-L$(path)/lib)
+
+CFLAGS		:= -Wall -Wextra $(INCLUDEFLAGS) $(DEFINES) $(ARCH) -O2 \
+		   -ffunction-sections -fdata-sections -specs=$(SPECS)
+LDFLAGS		:= $(ARCH) $(LIBDIRSFLAGS) -Wl,-Map,$(MAP) $(DEFINES) \
+		   -Wl,--start-group $(LIBS) -Wl,--end-group -specs=$(SPECS)
+
+.PHONY: all clean
+
+all: $(ELF)
+
+$(ELF): $(OBJS)
+	@echo "  LD.7    $@"
+	@$(LD) -o $@ $(OBJS) $(LDFLAGS)
+
+clean:
+	@echo "  CLEAN.7"
+	@$(RM) $(ELF) $(MAP) $(BUILDDIR)
+
+$(BUILDDIR)/%.c.o : %.c
+	@echo "  CC.7    $<"
+	@$(MKDIR) -p $(@D)
+	@$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+-include $(DEPS)

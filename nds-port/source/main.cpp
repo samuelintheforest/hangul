@@ -1,4 +1,5 @@
 #include "core/app_context.hpp"
+#include "core/shared_ipc.h"
 #include "scenes/all_scenes.hpp"
 #include <fat.h>
 #include <filesystem.h>
@@ -156,8 +157,17 @@ int main(int argc, char** argv) {
   drawBootStage(mainGfx, 0, colTeal); // Stage 0: 2D Video OK
   drawBootStage(subGfx, 0, colTeal);
 
-  soundEnable();
-  drawBootStage(mainGfx, 1, colTeal); // Stage 1: Sound FIFO OK
+  // Clear ARM9->ARM7 sound mailbox (ARM7 enables DS sound hardware directly at boot)
+  HanguArm9To7* sndCmd = HANGU_ARM9_TO_7;
+  sndCmd->seq = 0;
+  sndCmd->action = HANGU_SND_NONE;
+  sndCmd->dataAddr = 0;
+  sndCmd->dataLen = 0;
+  sndCmd->sampleRate = 0;
+  sndCmd->volume = 0;
+  sndCmd->pan = 64;
+  DC_FlushRange(sndCmd, sizeof(HanguArm9To7));
+  drawBootStage(mainGfx, 1, colTeal); // Stage 1: IPC Mailbox OK
 
   // Allocate large engine state and 96 KB framebuffers on heap (ARM9 DTCM stack is only 16 KB!)
   auto ctxPtr = std::make_unique<hangu::AppContext>();
@@ -225,6 +235,7 @@ int main(int argc, char** argv) {
 
   hangu::InputState in{};
   bool prevTouching = false;
+  uint32_t prevKeysHeld = 0;
 
 #ifdef __BLOCKSDS__
   while (!ctx.quitRequested) {
@@ -233,21 +244,50 @@ int main(int argc, char** argv) {
   while (pmMainLoop() && !ctx.quitRequested) {
 #endif
     scanKeys();
-    in.keysDown = keysDown();
-    in.keysHeld = keysHeld();
 
-    bool touching = (in.keysHeld & KEY_TOUCH) != 0;
+    // Read direct ARM7->ARM9 Main RAM mailbox (bypasses FIFO/IRQ quirks on NTR emulators)
+    HanguArm7To9* arm7In = HANGU_ARM7_TO_9;
+    DC_InvalidateRange(arm7In, sizeof(HanguArm7To9));
+
+    uint32_t held = (~static_cast<uint32_t>(REG_KEYINPUT)) & 0x03FFu;
+    bool touching = false;
+    int tx = in.touchX;
+    int ty = in.touchY;
+
+    if (arm7In->magic == HANGU_IPC_MAGIC) {
+      uint16_t kxy = arm7In->keyxy;
+      if ((kxy & (1u << 0)) == 0) held |= KEY_X;
+      if ((kxy & (1u << 1)) == 0) held |= KEY_Y;
+      if (arm7In->penDown) {
+        held |= KEY_TOUCH;
+        touching = true;
+        tx = arm7In->px;
+        ty = arm7In->py;
+      }
+    } else {
+      uint32_t libHeld = keysHeld();
+      held |= (libHeld & (KEY_X | KEY_Y | KEY_TOUCH));
+      touching = (held & KEY_TOUCH) != 0;
+      if (touching) {
+        touchPosition tp{};
+        touchRead(&tp);
+        tx = tp.px;
+        ty = tp.py;
+      }
+    }
+
+    in.keysDown = held & ~prevKeysHeld;
+    in.keysHeld = held;
+    prevKeysHeld = held;
+
     in.touchDown = touching && !prevTouching;
     in.touchHeld = touching;
     in.touchUp = !touching && prevTouching;
     in.prevTouchX = in.touchX;
     in.prevTouchY = in.touchY;
-
     if (touching) {
-      touchPosition tp{};
-      touchRead(&tp);
-      in.touchX = tp.px;
-      in.touchY = tp.py;
+      in.touchX = tx;
+      in.touchY = ty;
     }
     prevTouching = touching;
 

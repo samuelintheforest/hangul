@@ -15,8 +15,8 @@ SOURCEDIRS	:= source
 INCLUDEDIRS	:= include
 NITROFSDIR	:= nitrofiles
 
-# Use minimal ARM7 core with libnds sound FIFO (supports ADPCM soundPlaySample cleanly)
-ARM7ELF		:= $(BLOCKSDS)/sys/arm7/main_core/arm7_minimal.elf
+# Use our custom 32-bit ARM7 core (compiled in -marm mode, REG_VCOUNT loop, direct TSC SPI & Main RAM mailbox)
+ARM7ELF		:= build/arm7.elf
 
 # Compile and link in 32-bit ARM mode (-marm) to avoid Thumb-1 LDMIA Rn,{...,Rn}
 # writeback JIT bugs in older NTR emulators like DraStic (Anbernic RG DS).
@@ -30,7 +30,14 @@ include $(BLOCKSDS)/sys/default_makefiles/rom_arm9/Makefile
 # so NTR-only emulators (Anbernic RG DS / DraStic) never trip on DSi/TWL headers or '####'.
 NDSTOOL_ARGS	+= -uc 0 -g HNGU 01 "HANGU DS"
 
-.PHONY: assets
+.PHONY: arm7_custom assets
+arm7_custom:
+	@$(MAKE) -f Makefile.arm7 --no-print-directory
+
+$(ARM7ELF): arm7_custom
+
+$(ROM): $(ARM7ELF)
+
 assets:
 	python3 tools/pack_vocab.py --verify
 	python3 tools/build_hangul_font.py

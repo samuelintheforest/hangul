@@ -5,6 +5,7 @@
 
 #ifdef ARM9
 #include <nds.h>
+#include "core/shared_ipc.h"
 #endif
 
 namespace hangu {
@@ -81,7 +82,10 @@ void AudioEngine::stop() {
   framesRemaining_ = 0;
 #ifdef ARM9
   if (activeChannel_ >= 0) {
-    soundKill(activeChannel_);
+    HanguArm9To7* cmd = HANGU_ARM9_TO_7;
+    cmd->action = HANGU_SND_STOP;
+    cmd->seq = cmd->seq + 1;
+    DC_FlushRange(cmd, sizeof(HanguArm9To7));
     activeChannel_ = -1;
   }
 #endif
@@ -145,8 +149,16 @@ void AudioEngine::startNextFromQueue() {
 
 #ifdef ARM9
     DC_FlushRange(pcmBuf_.data(), len);
-    activeChannel_ = soundPlaySample(pcmBuf_.data(), SoundFormat_ADPCM, len,
-                                     static_cast<u16>(hz), 127, 64, false, 0);
+    HanguArm9To7* cmd = HANGU_ARM9_TO_7;
+    cmd->action = HANGU_SND_PLAY_ADPCM;
+    cmd->dataAddr = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pcmBuf_.data()));
+    cmd->dataLen = len;
+    cmd->sampleRate = static_cast<uint16_t>(hz);
+    cmd->volume = 127;
+    cmd->pan = 64;
+    cmd->seq = cmd->seq + 1;
+    DC_FlushRange(cmd, sizeof(HanguArm9To7));
+    activeChannel_ = 0;
 #endif
     return;
   }
@@ -158,7 +170,10 @@ void AudioEngine::updateFrame() {
     if (framesRemaining_ == 0) {
 #ifdef ARM9
       if (activeChannel_ >= 0) {
-        soundKill(activeChannel_);
+        HanguArm9To7* cmd = HANGU_ARM9_TO_7;
+        cmd->action = HANGU_SND_STOP;
+        cmd->seq = cmd->seq + 1;
+        DC_FlushRange(cmd, sizeof(HanguArm9To7));
         activeChannel_ = -1;
       }
 #endif
