@@ -1,0 +1,10 @@
+build/
+build_nds/
+build-host/
+*.elf
+*.nds
+*.map
+nitrofiles/audio/audio.pak
+nitrofiles/audio/audio_idx.bin
+nitrofiles/fonts/hangul.hbf
+nitrofiles/data/vocab.bin
