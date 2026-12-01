@@ -152,9 +152,11 @@ int main(int argc, char** argv) {
   hangu::Canvas2D& botCanvas = *botCanvasPtr;
   ctx.topCanvas = &topCanvas;
   ctx.botCanvas = &botCanvas;
+  drawBootStage(subGfx, 1, colTeal); // Sub 1: Canvases allocated
 
   std::unique_ptr<hangu::Scene> currentScene = makeScene(hangu::SceneId::Dashboard);
   currentScene->onEnter(ctx);
+  drawBootStage(subGfx, 2, colTeal); // Sub 2: Dashboard entered
 
   bool is3DActive = false;
   bool is3DInited = false;
@@ -180,7 +182,9 @@ int main(int argc, char** argv) {
   // Render and blit initial frame immediately before first VBlank wait
   syncVideoMode();
   currentScene->renderTop(ctx, topCanvas);
+  drawBootStage(subGfx, 3, colTeal); // Sub 3: renderTop done
   currentScene->renderBottom(ctx, botCanvas);
+  drawBootStage(subGfx, 4, colTeal); // Sub 4: renderBottom done
   topCanvas.blitToVram(mainGfx);
   botCanvas.blitToVram(subGfx);
 

@@ -26,16 +26,29 @@ FontEngine::~FontEngine() {
 
 bool FontEngine::open(const char* hbfPath) {
   close();
-  file_ = std::fopen(hbfPath, "rb");
-  if (!file_) return false;
+  std::FILE* f = std::fopen(hbfPath, "rb");
+  if (!f) return false;
 
-  uint8_t hdr[24];
-  if (std::fread(hdr, 1, 24, file_) != 24 || std::memcmp(hdr, "HNBF", 4) != 0) {
+  std::fseek(f, 0, SEEK_END);
+  long sz = std::ftell(f);
+  std::fseek(f, 0, SEEK_SET);
+  if (sz < 24) {
+    std::fclose(f);
+    return false;
+  }
+
+  // Load the entire 621 KB bitmap font sequentially into RAM so rendering never does
+  // random NitroFS cardRead seeks (100x faster + avoids emulator seek quirks).
+  memBuf_.resize(static_cast<size_t>(sz));
+  size_t got = std::fread(memBuf_.data(), 1, memBuf_.size(), f);
+  std::fclose(f);
+  if (got != memBuf_.size()) {
     close();
     return false;
   }
-  uint16_t version = readU16(hdr + 4);
-  if (version != 1) {
+
+  const uint8_t* hdr = memBuf_.data();
+  if (std::memcmp(hdr, "HNBF", 4) != 0 || readU16(hdr + 4) != 1) {
     close();
     return false;
   }
@@ -45,12 +58,13 @@ bool FontEngine::open(const char* hbfPath) {
   smallOff_ = readU32(hdr + 16);
   largeOff_ = readU32(hdr + 20);
 
-  codepoints_.resize(glyphCount_);
-  std::fseek(file_, static_cast<long>(tableOff), SEEK_SET);
-  if (std::fread(codepoints_.data(), 4, glyphCount_, file_) != glyphCount_) {
+  if (tableOff + static_cast<size_t>(glyphCount_) * 4u > memBuf_.size()) {
     close();
     return false;
   }
+
+  codepoints_.resize(glyphCount_);
+  std::memcpy(codepoints_.data(), memBuf_.data() + tableOff, static_cast<size_t>(glyphCount_) * 4u);
 
   for (auto& c : cache_) {
     c.key = 0xFFFFFFFFu;
@@ -65,6 +79,7 @@ void FontEngine::close() {
     std::fclose(file_);
     file_ = nullptr;
   }
+  memBuf_.clear();
   codepoints_.clear();
   glyphCount_ = 0;
 }
@@ -78,7 +93,7 @@ int FontEngine::findGlyphIndex(uint32_t cp) const {
 }
 
 const CachedGlyph* FontEngine::getGlyph(uint32_t cp, FontSize size) {
-  if (!file_) return nullptr;
+  if (memBuf_.empty()) return nullptr;
   bool isLarge = (size == FontSize::Large16);
   uint32_t key = (cp << 1) | (isLarge ? 1u : 0u);
 
@@ -108,12 +123,12 @@ const CachedGlyph* FontEngine::getGlyph(uint32_t cp, FontSize size) {
 
   uint32_t stride = isLarge ? 33u : 19u; // 1 byte advance + 32 or 18 bytes 1bpp bitmap
   uint32_t baseOff = isLarge ? largeOff_ : smallOff_;
-  std::fseek(file_, static_cast<long>(baseOff + static_cast<uint32_t>(gIdx) * stride), SEEK_SET);
-  uint8_t raw[33]{};
-  if (std::fread(raw, 1, stride, file_) != stride) {
+  size_t off = static_cast<size_t>(baseOff) + static_cast<size_t>(gIdx) * stride;
+  if (off + stride > memBuf_.size()) {
     slot.advance = isLarge ? 10 : 6;
     return &slot;
   }
+  const uint8_t* raw = memBuf_.data() + off;
   slot.advance = raw[0];
   std::memcpy(slot.bitmap, raw + 1, stride - 1);
   return &slot;

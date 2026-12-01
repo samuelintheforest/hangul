@@ -189,12 +189,13 @@ void Canvas2D::drawStudyHeader(std::string_view title, int idx, int total, int s
 
 void Canvas2D::blitToVram(uint16_t* vramDest) const {
   if (!vramDest) return;
-#ifdef ARM9
-  DC_FlushRange(fb_, sizeof(fb_));
-  dmaCopyWords(3, fb_, vramDest, sizeof(fb_));
-#else
-  std::memcpy(vramDest, fb_, sizeof(fb_));
-#endif
+  // Direct 32-bit CPU word copy straight to uncached VRAM (avoids DMA3/DCache quirks on DraStic)
+  const uint32_t* src = reinterpret_cast<const uint32_t*>(fb_);
+  uint32_t* dst = reinterpret_cast<uint32_t*>(vramDest);
+  constexpr int words = (kScreenW * kScreenH) / 2;
+  for (int i = 0; i < words; ++i) {
+    dst[i] = src[i];
+  }
 }
 
 } // namespace hangu

@@ -21,7 +21,7 @@ public:
   ~FontEngine();
   bool open(const char* hbfPath);
   void close();
-  bool isOpen() const { return file_ != nullptr; }
+  bool isOpen() const { return !memBuf_.empty() || file_ != nullptr; }
 
   const CachedGlyph* getGlyph(uint32_t cp, FontSize size);
   int measureWidth(std::string_view utf8, FontSize size);
@@ -31,6 +31,7 @@ private:
   static constexpr int kCacheSize = 256;
 
   std::FILE* file_ = nullptr;
+  std::vector<uint8_t> memBuf_; // Full 621 KB font cached in RAM for instant zero-seek rendering
   uint32_t glyphCount_ = 0;
   uint32_t smallOff_ = 0;
   uint32_t largeOff_ = 0;
