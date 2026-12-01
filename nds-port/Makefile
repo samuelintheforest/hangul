@@ -22,6 +22,10 @@ CXXFLAGS	+= -std=gnu++20 -Wextra
 
 include $(BLOCKSDS)/sys/default_makefiles/rom_arm9/Makefile
 
+# Force pure NTR (Nintendo DS-only) header with valid alphanumeric gamecode/makercode
+# so NTR-only emulators (Anbernic RG DS / DraStic) never trip on DSi/TWL headers or '####'.
+NDSTOOL_ARGS	+= -uc 0 -g HNGU 01 "HANGU DS"
+
 .PHONY: assets
 assets:
 	python3 tools/pack_vocab.py --verify

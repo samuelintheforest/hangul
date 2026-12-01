@@ -3,6 +3,7 @@
 #include <fat.h>
 #include <filesystem.h>
 #include <nds.h>
+#include <nds/arm9/dldi.h>
 #include <ctime>
 #include <memory>
 
@@ -65,6 +66,29 @@ void initHardware3D() {
   glMatrixMode(GL_MODELVIEW);
 }
 
+// Draws a direct 16-bit boot step bar to VRAM (no NitroFS/font needed) so screens
+// are never stuck purely black during initialization and any boot stall is visible.
+void drawBootStage(uint16_t* vram, int stage, uint16_t color) {
+  if (!vram) return;
+  if (stage == 0) {
+    const uint16_t bg = hangu::rgb555(19, 21, 24);
+    for (int i = 0; i < 256 * 192; ++i) vram[i] = bg;
+  }
+  int x0 = 28 + stage * 32;
+  int y0 = 90;
+  for (int y = y0; y < y0 + 12; ++y) {
+    uint16_t* row = vram + y * 256;
+    for (int x = x0; x < x0 + 24; ++x) row[x] = color;
+  }
+}
+
+bool hasPatchedDldiOrDsi() {
+  if (isDSiMode()) return true;
+  if (!io_dldi_data || !dldiIsValid(io_dldi_data)) return false;
+  // Unpatched BlocksDS/devkitPro DLDI stub uses ioType "DION" (0x4E4F4944)
+  return io_dldi_data->ioInterface.ioType != 0x4E4F4944u;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -72,10 +96,12 @@ int main(int argc, char** argv) {
   (void)argv;
 
   defaultExceptionHandler();
+  irqEnable(IRQ_VBLANK);
+  REG_IME = 1;
 
-  // Main Engine (Hardware 3D + BG3 16-bit HUD) on Top Screen; Sub Engine (BG3) on Touch Screen
+  // Boot cleanly in pure 2D on both screens (MODE_5_3D is enabled lazily only for 3D Prepositions)
   lcdMainOnTop();
-  videoSetMode(MODE_5_3D);
+  videoSetMode(MODE_5_2D);
   videoSetModeSub(MODE_5_2D);
 
   vramSetBankA(VRAM_A_MAIN_BG_0x06000000);
@@ -84,11 +110,19 @@ int main(int argc, char** argv) {
   int bgMain = bgInit(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
   int bgSub = bgInitSub(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
   bgSetPriority(bgMain, 0);
-  bgSetPriority(0, 1); // Hardware 3D on BG0 sits behind transparent BG3 regions!
   bgUpdate();
 
-  initHardware3D();
+  uint16_t* mainGfx = bgGetGfxPtr(bgMain);
+  uint16_t* subGfx = bgGetGfxPtr(bgSub);
+  const uint16_t colTeal = hangu::rgb555(45, 212, 191);
+  const uint16_t colRed = hangu::rgb555(248, 113, 113);
+  const uint16_t colAmber = hangu::rgb555(251, 191, 36);
+
+  drawBootStage(mainGfx, 0, colTeal); // Stage 0: 2D Video OK
+  drawBootStage(subGfx, 0, colTeal);
+
   soundEnable();
+  drawBootStage(mainGfx, 1, colTeal); // Stage 1: Sound FIFO OK
 
   // Allocate large engine state and 96 KB framebuffers on heap (ARM9 DTCM stack is only 16 KB!)
   auto ctxPtr = std::make_unique<hangu::AppContext>();
@@ -96,12 +130,16 @@ int main(int argc, char** argv) {
   ctx.rng.reseed(static_cast<uint32_t>(std::time(nullptr)) ^ 0xA5A55A5Au);
 
   bool nitroOk = nitroFSInit(nullptr);
-  ctx.fatAvailable = fatInitDefault();
+  drawBootStage(mainGfx, 2, nitroOk ? colTeal : colRed); // Stage 2: NitroFS
+
+  ctx.fatAvailable = hasPatchedDldiOrDsi() ? fatInitDefault() : false;
+  drawBootStage(mainGfx, 3, ctx.fatAvailable ? colTeal : colAmber); // Stage 3: FAT (optional)
 
   if (nitroOk) {
-    ctx.font.open("nitro:/fonts/hangul.hbf");
-    ctx.vocab.loadFromFile("nitro:/data/vocab.bin");
+    bool fOk = ctx.font.open("nitro:/fonts/hangul.hbf");
+    bool vOk = ctx.vocab.loadFromFile("nitro:/data/vocab.bin");
     ctx.audio.open("nitro:/audio/audio_idx.bin", "nitro:/audio/audio.pak");
+    drawBootStage(mainGfx, 4, (fOk && vOk) ? colTeal : colRed); // Stage 4: Assets
   }
   if (ctx.fatAvailable) {
     ctx.progress.loadSave("fat:/hangu_save.bin");
@@ -117,6 +155,34 @@ int main(int argc, char** argv) {
 
   std::unique_ptr<hangu::Scene> currentScene = makeScene(hangu::SceneId::Dashboard);
   currentScene->onEnter(ctx);
+
+  bool is3DActive = false;
+  bool is3DInited = false;
+  auto syncVideoMode = [&]() {
+    if (ctx.use3DOnTop && !is3DActive) {
+      videoSetMode(MODE_5_3D | DISPLAY_BG3_ACTIVE);
+      bgSetPriority(bgMain, 0);
+      bgSetPriority(0, 1);
+      bgUpdate();
+      if (!is3DInited) {
+        initHardware3D();
+        is3DInited = true;
+      }
+      is3DActive = true;
+    } else if (!ctx.use3DOnTop && is3DActive) {
+      videoSetMode(MODE_5_2D | DISPLAY_BG3_ACTIVE);
+      bgSetPriority(bgMain, 0);
+      bgUpdate();
+      is3DActive = false;
+    }
+  };
+
+  // Render and blit initial frame immediately before first VBlank wait
+  syncVideoMode();
+  currentScene->renderTop(ctx, topCanvas);
+  currentScene->renderBottom(ctx, botCanvas);
+  topCanvas.blitToVram(mainGfx);
+  botCanvas.blitToVram(subGfx);
 
   hangu::InputState in{};
   bool prevTouching = false;
@@ -153,6 +219,7 @@ int main(int argc, char** argv) {
       currentScene->onExit(ctx);
       currentScene = makeScene(ctx.requestedScene);
       currentScene->onEnter(ctx);
+      syncVideoMode();
     }
 
     currentScene->renderTop(ctx, topCanvas);
@@ -163,8 +230,8 @@ int main(int argc, char** argv) {
     }
 
     swiWaitForVBlank();
-    topCanvas.blitToVram(bgGetGfxPtr(bgMain));
-    botCanvas.blitToVram(bgGetGfxPtr(bgSub));
+    topCanvas.blitToVram(mainGfx);
+    botCanvas.blitToVram(subGfx);
   }
 
   ctx.persistIfDirty();
