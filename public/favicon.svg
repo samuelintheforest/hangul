@@ -1,23 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#4f46e5" />
-      <stop offset="100%" stop-color="#312e81" />
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#bg)" />
-  <!-- Subtle Taegeuk accent badge in top-right -->
-  <circle cx="50" cy="14" r="6.5" fill="#ffffff" opacity="0.95" />
-  <path d="M50 8.5a5.5 5.5 0 0 1 0 11 2.75 2.75 0 0 1 0-5.5 2.75 2.75 0 0 0 0-5.5Z" fill="#cd2e3a" />
-  <path d="M50 19.5a5.5 5.5 0 0 1 0-11 2.75 2.75 0 0 0 0 5.5 2.75 2.75 0 0 1 0 5.5Z" fill="#0047a0" />
-  <!-- Crisp Hangul 한 -->
-  <text
-    x="29"
-    y="45"
-    text-anchor="middle"
-    font-family="'Noto Sans KR', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
-    font-weight="700"
-    font-size="36"
-    fill="#ffffff"
-  >한</text>
+  <!-- Solid Korean Indigo Squircle -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#4F46E5" />
+
+  <!-- Top-right Taegeuk Badge -->
+  <circle cx="50" cy="14" r="8" fill="#FFFFFF" />
+  <path d="M44 14 A6 6 0 0 1 56 14 A3 3 0 0 1 50 14 A3 3 0 0 0 44 14 Z" fill="#CD2E3A" />
+  <path d="M56 14 A6 6 0 0 1 44 14 A3 3 0 0 1 50 14 A3 3 0 0 0 56 14 Z" fill="#0047A0" />
+
+  <!-- Pure Filled Vector Hangul 한 (ㅎ + ㅏ + ㄴ) -->
+  <!-- ㅎ top tick + crossbar + ring -->
+  <rect x="20" y="11" width="4.5" height="6.5" rx="2.25" fill="#FFFFFF" />
+  <rect x="11" y="16.5" width="22.5" height="4.5" rx="2.25" fill="#FFFFFF" />
+  <path fill-rule="evenodd" fill="#FFFFFF" d="M22.25 22.5 A7.75 7.75 0 1 0 22.25 38 A7.75 7.75 0 1 0 22.25 22.5 Z M22.25 26.8 A3.45 3.45 0 1 1 22.25 33.7 A3.45 3.45 0 1 1 22.25 26.8 Z" />
+
+  <!-- ㅏ vertical + right tick -->
+  <rect x="36.5" y="13" width="4.8" height="25.5" rx="2.4" fill="#FFFFFF" />
+  <rect x="38.5" y="23.5" width="8.5" height="4.5" rx="2.25" fill="#FFFFFF" />
+
+  <!-- ㄴ bottom consonant -->
+  <path fill="#FFFFFF" d="M16 41.5 A2.25 2.25 0 0 1 20.5 41.5 V47.5 H42.5 A2.25 2.25 0 0 1 42.5 52 H18.25 A2.25 2.25 0 0 1 16 49.75 Z" />
 </svg>

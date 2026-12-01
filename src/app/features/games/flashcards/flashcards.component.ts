@@ -16,7 +16,7 @@ const DECK_SIZE = 20;
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
   template: `
-    <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
       <app-study-header
         title="Classic Flashcards"
         [currentIndex]="currentIndex()"
@@ -25,7 +25,7 @@ const DECK_SIZE = 20;
         [streak]="streak()"
       />
 
-      <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8">
+      <main class="flex-1 min-h-0 overflow-y-auto overscroll-contain max-w-2xl w-full mx-auto px-3 sm:px-4 py-3 sm:py-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col">
         @if (summaryData(); as summary) {
           <app-session-summary
             [summary]="summary"
@@ -33,8 +33,9 @@ const DECK_SIZE = 20;
             (practiceMissed)="startDeck(summary.missedIds)"
           />
         } @else if (currentCard(); as card) {
+          <div class="my-auto w-full flex flex-col gap-3 sm:gap-4">
           <!-- Deck Controls -->
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-1">
               <button
                 type="button"
@@ -60,20 +61,20 @@ const DECK_SIZE = 20;
               </button>
             </div>
 
-            <span class="text-xs text-slate-400 dark:text-slate-500">
+            <span class="hidden sm:inline text-xs text-slate-400 dark:text-slate-500">
               Space flip · ← Still Learning · → Know It · R audio
             </span>
           </div>
 
-          <!-- 3D Flip Card -->
+          <!-- 3D Flip Card (grid-stacked so height matches viewport without clipping) -->
           <div class="perspective-1000">
             <div
               (click)="toggleFlip()"
-              class="relative w-full min-h-80 sm:min-h-96 transition-transform duration-500 preserve-3d cursor-pointer select-none"
+              class="grid w-full transition-transform duration-500 preserve-3d cursor-pointer select-none"
               [class.rotate-y-180]="isFlipped()"
             >
               <!-- Front Face -->
-              <div class="absolute inset-0 backface-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/95 p-6 sm:p-8 shadow-sm flex flex-col justify-between">
+              <div class="[grid-area:1/1] backface-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/95 p-4 sm:p-7 min-h-[15rem] sm:min-h-[19rem] max-h-[54dvh] overflow-y-auto shadow-sm flex flex-col justify-between gap-3">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
                     {{ card.category }} · {{ card.subcategory }}
@@ -90,7 +91,7 @@ const DECK_SIZE = 20;
 
                 <div class="text-center space-y-2 my-auto">
                   @if (frontSide() === 'kr') {
-                    <div class="hangul text-4xl sm:text-5xl font-bold text-slate-900 dark:text-white">
+                    <div class="hangul text-3xl sm:text-5xl font-bold text-slate-900 dark:text-white">
                       {{ card.korean }}
                     </div>
                     @if (progress.settings().showRomanization && card.romanization) {
@@ -106,12 +107,12 @@ const DECK_SIZE = 20;
                 </div>
 
                 <div class="text-center text-xs text-slate-400 dark:text-slate-500">
-                  Click card or press Space to flip
+                  Tap card to flip
                 </div>
               </div>
 
               <!-- Back Face -->
-              <div class="absolute inset-0 backface-hidden rotate-y-180 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-slate-800/95 p-6 sm:p-8 shadow-sm flex flex-col justify-between">
+              <div class="[grid-area:1/1] backface-hidden rotate-y-180 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-slate-800/95 p-4 sm:p-7 min-h-[15rem] sm:min-h-[19rem] max-h-[54dvh] overflow-y-auto shadow-sm flex flex-col justify-between gap-3">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     {{ card.category }}
@@ -124,13 +125,13 @@ const DECK_SIZE = 20;
                   />
                 </div>
 
-                <div class="text-center space-y-3 my-auto">
+                <div class="text-center space-y-2.5 my-auto">
                   @if (frontSide() === 'kr') {
-                    <div class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+                    <div class="text-xl sm:text-3xl font-bold text-slate-900 dark:text-white">
                       {{ card.english }}
                     </div>
                   } @else {
-                    <div class="hangul text-4xl font-bold text-slate-900 dark:text-white">
+                    <div class="hangul text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white">
                       {{ card.korean }}
                     </div>
                     @if (progress.settings().showRomanization && card.romanization) {
@@ -140,7 +141,7 @@ const DECK_SIZE = 20;
 
                   <!-- Optional Conjugation Preview for Verbs / Adjectives -->
                   @if (card.presentPolite && card.pastPolite) {
-                    <div class="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-xs">
+                    <div class="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-xs">
                       <span class="text-slate-500 dark:text-slate-400">Present:</span>
                       <span class="hangul font-bold text-indigo-700 dark:text-indigo-300">{{ card.presentPolite }}</span>
                       <span class="text-slate-300 dark:text-slate-600">·</span>
@@ -150,8 +151,8 @@ const DECK_SIZE = 20;
                   }
 
                   @if (card.exampleKo) {
-                    <div class="pt-3 border-t border-slate-100 dark:border-slate-700/70 space-y-1">
-                      <p class="hangul text-base font-semibold text-slate-800 dark:text-slate-100">
+                    <div class="pt-2.5 border-t border-slate-100 dark:border-slate-700/70 space-y-1">
+                      <p class="hangul text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100">
                         {{ card.exampleKo }}
                       </p>
                       <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -169,11 +170,11 @@ const DECK_SIZE = 20;
           </div>
 
           <!-- Grading Buttons -->
-          <div class="grid grid-cols-2 gap-3 mt-6">
+          <div class="grid grid-cols-2 gap-3">
             <button
               type="button"
               (click)="gradeCard(false)"
-              class="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 font-semibold text-sm transition cursor-pointer"
+              class="flex items-center justify-center gap-2 min-h-[48px] py-3 px-4 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 font-semibold text-sm transition cursor-pointer"
             >
               <span>←</span>
               <span>Still Learning</span>
@@ -182,11 +183,12 @@ const DECK_SIZE = 20;
             <button
               type="button"
               (click)="gradeCard(true)"
-              class="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 font-semibold text-sm transition cursor-pointer"
+              class="flex items-center justify-center gap-2 min-h-[48px] py-3 px-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 font-semibold text-sm transition cursor-pointer"
             >
               <span>Know It</span>
               <span>→</span>
             </button>
+          </div>
           </div>
         }
       </main>

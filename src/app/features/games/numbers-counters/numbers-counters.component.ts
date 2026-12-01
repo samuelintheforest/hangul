@@ -100,7 +100,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
   template: `
-    <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
       <app-study-header
         title="Numbers & Counters Lab"
         [currentIndex]="currentIndex()"
@@ -109,17 +109,17 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
         [streak]="streak()"
       />
 
-      <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8">
+      <main class="flex-1 min-h-0 overflow-y-auto overscroll-contain max-w-2xl w-full mx-auto px-3 sm:px-4 py-3 sm:py-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col">
         <!-- 4 Mini-Drill Tabs -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
+        <div class="shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 mb-3 sm:mb-4">
           @for (tab of tabs; track tab.id) {
             <button
               type="button"
               (click)="selectTab(tab.id)"
               [class]="
                 activeTab() === tab.id
-                  ? 'px-3 py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-xs transition cursor-pointer'
-                  : 'px-3 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer'
+                  ? 'px-2.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-xs transition cursor-pointer'
+                  : 'px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer'
               "
             >
               {{ tab.label }}
@@ -134,9 +134,9 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
             (playAgain)="startDrill()"
           />
         } @else if (currentQuestion(); as q) {
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 sm:p-8 shadow-sm">
+          <div class="my-auto w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-6 shadow-sm">
             <!-- Top Row -->
-            <div class="flex items-center justify-between gap-2 mb-6">
+            <div class="flex items-center justify-between gap-2 mb-4">
               <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300">
                 {{ activeTabLabel() }}
               </span>
@@ -290,7 +290,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                   <button
                     type="button"
                     (click)="nextQuestion()"
-                    class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
+                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
                   >
                     {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
                   </button>
@@ -504,7 +504,7 @@ export class NumbersCountersComponent {
 
   optionClass(opt: string, q: LabQuestion): string {
     const base =
-      'flex items-center gap-3 p-4 rounded-xl border text-left transition cursor-pointer disabled:cursor-default ';
+      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-xl border text-left transition cursor-pointer disabled:cursor-default ';
     if (!this.answered()) {
       return (
         base +

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AudioReadMode, TextSizeOption } from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
@@ -8,7 +8,7 @@ import { ProgressService } from '../../core/services/progress.service';
   standalone: true,
   imports: [RouterLink],
   template: `
-    <header class="sticky top-0 z-30 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200/80 dark:border-slate-800">
+    <header class="shrink-0 sticky top-0 z-30 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800">
       <!-- Thin top progress bar -->
       <div class="h-1 w-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
         <div
@@ -17,8 +17,8 @@ import { ProgressService } from '../../core/services/progress.service';
         ></div>
       </div>
 
-      <div class="max-w-4xl mx-auto px-4 py-2 min-h-14 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-3 min-w-0">
+      <div class="max-w-4xl mx-auto px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
           <a
             routerLink="/"
             class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 transition shrink-0"
@@ -30,18 +30,26 @@ import { ProgressService } from '../../core/services/progress.service';
             </svg>
           </a>
           <div class="min-w-0">
-            <h1 class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ title() }}</h1>
+            <h1 class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">{{ title() }}</h1>
             @if (total() > 0) {
-              <p class="text-xs text-slate-500 dark:text-slate-400">
+              <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-tight">
                 {{ currentDisplay() }} / {{ total() }}
+                <span class="md:hidden ml-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+                  · {{ score() }}✓
+                </span>
+                @if (streak() > 0) {
+                  <span class="md:hidden text-amber-600 dark:text-amber-400 font-medium">
+                    · {{ streak() }}🔥
+                  </span>
+                }
               </p>
             }
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <!-- Session Score & Streak Pill -->
-          <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Session Score & Streak Pill (tablet/desktop) -->
+          <div class="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
             <span class="text-emerald-600 dark:text-emerald-400">{{ score() }} correct</span>
             @if (streak() > 0) {
               <span class="text-slate-300 dark:text-slate-600">•</span>
@@ -49,9 +57,9 @@ import { ProgressService } from '../../core/services/progress.service';
             }
           </div>
 
-          <!-- Audio Read Mode (Word / Sentence / Both) -->
+          <!-- Audio Read Mode (tablet/desktop inline) -->
           <div
-            class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+            class="hidden lg:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
             title="Choose what Korean audio reads aloud"
           >
             @for (mode of audioModes; track mode.value) {
@@ -69,9 +77,9 @@ import { ProgressService } from '../../core/services/progress.service';
             }
           </div>
 
-          <!-- Text Size Control -->
+          <!-- Text Size Control (tablet/desktop inline) -->
           <div
-            class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+            class="hidden lg:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
             title="Page text size"
           >
             @for (sz of textSizes; track sz.value) {
@@ -89,14 +97,28 @@ import { ProgressService } from '../../core/services/progress.service';
             }
           </div>
 
+          <!-- Compact Display & Audio Drawer Button (mobile/tablet) -->
+          <button
+            type="button"
+            (click)="showQuickControls.set(!showQuickControls())"
+            [class]="
+              showQuickControls()
+                ? 'lg:hidden px-2.5 h-9 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'lg:hidden px-2.5 h-9 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer'
+            "
+            title="Audio mode & text size"
+          >
+            Aa
+          </button>
+
           <!-- Romanization Toggle -->
           <button
             type="button"
             (click)="progress.toggleRomanization()"
             [class]="
               progress.settings().showRomanization
-                ? 'px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                : 'px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                ? 'px-2.5 h-9 rounded-xl text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'px-2.5 h-9 rounded-xl text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
             "
             title="Toggle Romanization [abc]"
           >
@@ -109,8 +131,8 @@ import { ProgressService } from '../../core/services/progress.service';
             (click)="progress.toggleAutoPlayAudio()"
             [class]="
               progress.settings().autoPlayAudio
-                ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                ? 'inline-flex items-center justify-center gap-1 px-2.5 h-9 rounded-xl text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'inline-flex items-center justify-center gap-1 px-2.5 h-9 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
             "
             title="Toggle Auto-Play Korean Audio"
           >
@@ -142,6 +164,51 @@ import { ProgressService } from '../../core/services/progress.service';
           </button>
         </div>
       </div>
+
+      <!-- Expandable Quick Bar for Smartphones & Tablets -->
+      @if (showQuickControls()) {
+        <div class="lg:hidden border-t border-slate-200/70 dark:border-slate-800 px-3 py-2 bg-white/95 dark:bg-slate-900/95">
+          <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-slate-400">Audio:</span>
+              <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5">
+                @for (mode of audioModes; track mode.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setAudioReadMode(mode.value)"
+                    [class]="
+                      progress.settings().audioReadMode === mode.value
+                        ? 'px-2 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white cursor-pointer'
+                        : 'px-2 py-1 rounded-md text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer'
+                    "
+                  >
+                    {{ mode.label }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-slate-400">Text:</span>
+              <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5">
+                @for (sz of textSizes; track sz.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setTextSize(sz.value)"
+                    [class]="
+                      progress.settings().textSize === sz.value
+                        ? 'px-2 py-1 rounded-md text-[11px] font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 cursor-pointer'
+                        : 'px-2 py-1 rounded-md text-[11px] font-semibold text-slate-500 dark:text-slate-400 cursor-pointer'
+                    "
+                  >
+                    {{ sz.label }}
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      }
     </header>
   `,
 })
@@ -155,6 +222,7 @@ export class StudyHeaderComponent {
   readonly streak = input<number>(0);
 
   readonly exitClicked = output<void>();
+  protected readonly showQuickControls = signal<boolean>(false);
 
   protected readonly audioModes: { value: AudioReadMode; label: string }[] = [
     { value: 'word', label: 'Word' },

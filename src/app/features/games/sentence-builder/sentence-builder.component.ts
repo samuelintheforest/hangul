@@ -29,7 +29,7 @@ const ROUND_SIZE = 10;
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent, WordTooltipComponent],
   template: `
-    <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
       <app-study-header
         title="Sentence Organizer"
         [currentIndex]="currentIndex()"
@@ -38,7 +38,7 @@ const ROUND_SIZE = 10;
         [streak]="streak()"
       />
 
-      <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8">
+      <main class="flex-1 min-h-0 overflow-y-auto overscroll-contain max-w-2xl w-full mx-auto px-3 sm:px-4 py-3 sm:py-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col">
         @if (summaryData(); as summary) {
           <app-session-summary
             [summary]="summary"
@@ -46,7 +46,8 @@ const ROUND_SIZE = 10;
             (practiceMissed)="startRound(summary.missedIds)"
           />
         } @else if (currentQuestion(); as q) {
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs text-slate-500 dark:text-slate-400">
+          <div class="my-auto w-full flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <div class="flex items-center gap-2">
               <button
                 type="button"
@@ -67,13 +68,13 @@ const ROUND_SIZE = 10;
                 <span class="hidden sm:inline">Hover any chip for morpheme help</span>
               }
             </div>
-            <span>Keys: Enter check/next · H hint · R audio</span>
+            <span class="hidden sm:inline">Keys: Enter check/next · H hint · R audio</span>
           </div>
 
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 sm:p-8 shadow-sm space-y-6">
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-6 shadow-sm space-y-4 sm:space-y-5">
             <!-- Prompt Header -->
-            <div class="flex items-start justify-between gap-4">
-              <div class="space-y-2">
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1.5">
                 <div class="flex items-center gap-2">
                   <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
                     {{ q.entry.category }} · {{ q.entry.subcategory }}
@@ -84,7 +85,7 @@ const ROUND_SIZE = 10;
                     </span>
                   }
                 </div>
-                <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug">
+                <h2 class="text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug">
                   {{ q.entry.exampleEn }}
                 </h2>
               </div>
@@ -99,7 +100,7 @@ const ROUND_SIZE = 10;
 
             <!-- Answer Construction Zone -->
             <div
-              class="min-h-24 rounded-xl border-2 border-dashed p-4 flex flex-wrap items-center gap-2 transition"
+              class="min-h-16 sm:min-h-20 rounded-xl border-2 border-dashed p-3 sm:p-4 flex flex-wrap items-center gap-2 transition"
               [class]="answerZoneClass()"
             >
               @if (placedTiles().length === 0) {
@@ -231,17 +232,18 @@ const ROUND_SIZE = 10;
               />
                 </div>
 
-                <div class="mt-4 flex justify-end">
+                <div class="mt-3 sm:mt-4 flex justify-end">
                   <button
                     type="button"
                     (click)="nextQuestion()"
-                    class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
+                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
                   >
                     {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
                   </button>
                 </div>
               </div>
             }
+          </div>
           </div>
         }
       </main>

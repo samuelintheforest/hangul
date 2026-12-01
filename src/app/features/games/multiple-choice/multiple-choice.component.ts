@@ -24,7 +24,7 @@ const ROUND_SIZE = 15;
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
   template: `
-    <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
       <app-study-header
         title="4-Option Quick Match"
         [currentIndex]="currentIndex()"
@@ -33,7 +33,7 @@ const ROUND_SIZE = 15;
         [streak]="streak()"
       />
 
-      <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8">
+      <main class="flex-1 min-h-0 overflow-y-auto overscroll-contain max-w-2xl w-full mx-auto px-3 sm:px-4 py-3 sm:py-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col">
         @if (summaryData(); as summary) {
           <app-session-summary
             [summary]="summary"
@@ -41,8 +41,9 @@ const ROUND_SIZE = 15;
             (practiceMissed)="startRound(summary.missedIds)"
           />
         } @else if (currentQuestion(); as q) {
+          <div class="my-auto w-full flex flex-col gap-3">
           <!-- Mode Direction Selector -->
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-1">
               @for (dir of directions; track dir.value) {
                 <button
@@ -65,8 +66,8 @@ const ROUND_SIZE = 15;
           </div>
 
           <!-- Prompt Card -->
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 sm:p-8 shadow-sm">
-            <div class="flex items-center justify-between gap-2 mb-6">
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between gap-2 mb-3 sm:mb-5">
               <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
                 {{ q.target.category }} · {{ q.target.subcategory }}
               </span>
@@ -92,9 +93,9 @@ const ROUND_SIZE = 15;
               </div>
             </div>
 
-            <div class="text-center py-4 space-y-2">
+            <div class="text-center py-2 sm:py-3 space-y-1.5">
               @if (q.direction === 'kr-en') {
-                <div class="hangul text-4xl sm:text-5xl font-bold text-slate-900 dark:text-white tracking-tight">
+                <div class="hangul text-3xl sm:text-5xl font-bold text-slate-900 dark:text-white tracking-tight">
                   {{ q.target.korean }}
                 </div>
                 @if (progress.settings().showRomanization && q.target.romanization) {
@@ -128,7 +129,7 @@ const ROUND_SIZE = 15;
             </div>
 
             <!-- 4 Option Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-4 sm:mt-6">
               @for (opt of q.options; track opt.id; let i = $index) {
                 <button
                   type="button"
@@ -195,17 +196,18 @@ const ROUND_SIZE = 15;
                   }
                 </div>
 
-                <div class="mt-4 flex justify-end">
+                <div class="mt-3 sm:mt-4 flex justify-end">
                   <button
                     type="button"
                     (click)="nextQuestion()"
-                    class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
+                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
                   >
                     {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
                   </button>
                 </div>
               </div>
             }
+          </div>
           </div>
         } @else {
           <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-8 text-center text-sm text-slate-500">
@@ -396,7 +398,7 @@ export class MultipleChoiceComponent {
 
   optionCardClass(opt: VocabEntry, q: MatchQuestion): string {
     const base =
-      'flex items-center gap-3 p-4 rounded-xl border text-left transition cursor-pointer disabled:cursor-default ';
+      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-xl border text-left transition cursor-pointer disabled:cursor-default ';
     if (!this.answered()) {
       return (
         base +

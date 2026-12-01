@@ -9,8 +9,8 @@ import { AudioButtonComponent } from './audio-button.component';
   standalone: true,
   imports: [RouterLink, AudioButtonComponent],
   template: `
-    <div class="max-w-2xl mx-auto px-4 py-8 animate-pop">
-      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 sm:p-8 shadow-sm">
+    <div class="max-w-2xl w-full mx-auto py-2 sm:py-6 animate-pop">
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-5 sm:p-8 shadow-sm">
         <div class="text-center">
           <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 mb-4">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-7 h-7">
