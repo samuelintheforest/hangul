@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { ConjugationAnalysis, VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
@@ -6,6 +6,10 @@ import { ProgressService, getStatusLabel } from '../../../core/services/progress
 import { SpeechService } from '../../../core/services/speech.service';
 import { VocabDataService } from '../../../core/services/vocab-data.service';
 import { AudioButtonComponent } from '../../../shared/components/audio-button.component';
+import {
+  HangulWriteInputComponent,
+  WriteSubmitEvent,
+} from '../../../shared/components/hangul-write-input.component';
 import { SessionSummaryComponent } from '../../../shared/components/session-summary.component';
 import { StudyHeaderComponent } from '../../../shared/components/study-header.component';
 
@@ -23,15 +27,10 @@ interface ConjugationQuestion {
   options: string[];
 }
 
-interface DiffChar {
-  char: string;
-  match: boolean;
-}
-
 @Component({
   selector: 'app-conjugation-forge',
   standalone: true,
-  imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
+  imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent, HangulWriteInputComponent],
   template: `
     <div class="h-dvh max-h-dvh bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100 flex flex-col overflow-hidden">
       <app-study-header
@@ -90,7 +89,7 @@ interface DiffChar {
                       : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
                   "
                 >
-                  Type Hangul
+                  Write Hangul
                 </button>
               </div>
             </div>
@@ -174,50 +173,16 @@ interface DiffChar {
                   }
                 </div>
               } @else {
-                <!-- Hangul Typing Mode -->
-                <form (submit)="submitTyped($event)" class="mt-5 space-y-3">
-                  <div class="flex gap-2">
-                    <input
-                      type="text"
-                      [value]="typedInput()"
-                      (input)="onTypedInput($event)"
-                      [disabled]="answered()"
-                      placeholder="Type conjugated Korean (e.g. 들어요)"
-                      autocomplete="off"
-                      autocapitalize="off"
-                      spellcheck="false"
-                      class="hangul flex-1 rounded-sm border border-[#c8c1b4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] px-4 py-3 text-xl font-bold text-stone-900 dark:text-stone-100 placeholder:text-sm placeholder:font-normal placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:opacity-70"
-                    />
-                    @if (!answered()) {
-                      <button
-                        type="submit"
-                        [disabled]="typedInput().trim().length === 0"
-                        class="px-5 py-3 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
-                      >
-                        Check
-                      </button>
-                    }
-                  </div>
-
-                  @if (typedDiff().length > 0 && !answered()) {
-                    <div class="flex items-center gap-2 text-xs font-mono text-stone-500 dark:text-stone-400 px-1">
-                      <span>Match preview:</span>
-                      <div class="hangul inline-flex gap-0.5 text-base font-bold">
-                        @for (item of typedDiff(); track $index) {
-                          <span
-                            [class]="
-                              item.match
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-red-600 dark:text-red-400 underline decoration-red-500'
-                            "
-                          >
-                            {{ item.char }}
-                          </span>
-                        }
-                      </div>
-                    </div>
-                  }
-                </form>
+                <!-- Write Hangul Mode -->
+                <div class="mt-5">
+                  <app-hangul-write-input
+                    #writeInput
+                    [expected]="q.expectedAnswer"
+                    placeholder="Write conjugated Korean (e.g. 들어요)"
+                    [answered]="answered()"
+                    (submitted)="onWriteSubmit($event)"
+                  />
+                </div>
               }
 
               <!-- Feedback Panel -->
@@ -277,6 +242,8 @@ export class ConjugationForgeComponent {
   private readonly nlp = inject(KoreanNlpService);
   private readonly speech = inject(SpeechService);
 
+  private readonly writeInput = viewChild<HangulWriteInputComponent>('writeInput');
+
   protected readonly drillDirections: { value: DrillDirection; label: string }[] = [
     { value: 'dict-present', label: 'Dict → Present' },
     { value: 'dict-past', label: 'Dict → Past' },
@@ -288,7 +255,6 @@ export class ConjugationForgeComponent {
   protected readonly questions = signal<ConjugationQuestion[]>([]);
   protected readonly currentIndex = signal<number>(0);
   protected readonly selectedAnswer = signal<string | null>(null);
-  protected readonly typedInput = signal<string>('');
   protected readonly showHint = signal<boolean>(false);
 
   protected readonly correctCount = signal<number>(0);
@@ -303,17 +269,6 @@ export class ConjugationForgeComponent {
   protected readonly isCorrect = computed(() => {
     const q = this.currentQuestion();
     return q !== null && this.selectedAnswer() === q.expectedAnswer;
-  });
-
-  protected readonly typedDiff = computed<DiffChar[]>(() => {
-    const q = this.currentQuestion();
-    const typed = this.typedInput().trim();
-    if (!q || !typed) return [];
-    const expected = q.expectedAnswer;
-    return Array.from(typed).map((char, idx) => ({
-      char,
-      match: expected.charAt(idx) === char,
-    }));
   });
 
   private initialized = false;
@@ -359,7 +314,11 @@ export class ConjugationForgeComponent {
       }
     } else if (!isInputFocused && event.key.toLowerCase() === 'h' && !this.answered()) {
       event.preventDefault();
-      this.showHint.update((v) => !v);
+      if (this.inputStyle() === 'typing') {
+        this.writeInput()?.revealNextChar();
+      } else {
+        this.showHint.update((v) => !v);
+      }
     }
   }
 
@@ -370,6 +329,8 @@ export class ConjugationForgeComponent {
 
   setInputStyle(style: InputStyle): void {
     this.inputStyle.set(style);
+    this.selectedAnswer.set(null);
+    this.writeInput()?.reset();
   }
 
   startRound(onlyIds?: string[]): void {
@@ -430,7 +391,6 @@ export class ConjugationForgeComponent {
     this.questions.set(built);
     this.currentIndex.set(0);
     this.selectedAnswer.set(null);
-    this.typedInput.set('');
     this.showHint.set(false);
     this.correctCount.set(0);
     this.wrongCount.set(0);
@@ -438,6 +398,7 @@ export class ConjugationForgeComponent {
     this.bestStreak.set(0);
     this.missedIds.set([]);
     this.summaryData.set(null);
+    this.writeInput()?.reset();
 
     if (this.progress.settings().autoPlayAudio && built[0]) {
       this.speech.speak(built[0].promptForm);
@@ -449,16 +410,9 @@ export class ConjugationForgeComponent {
     this.gradeAnswer(option);
   }
 
-  onTypedInput(event: Event): void {
-    this.typedInput.set((event.target as HTMLInputElement).value);
-  }
-
-  submitTyped(event: Event): void {
-    event.preventDefault();
+  onWriteSubmit(event: WriteSubmitEvent): void {
     if (this.answered()) return;
-    const cleaned = this.typedInput().trim();
-    if (!cleaned) return;
-    this.gradeAnswer(cleaned);
+    this.gradeAnswer(event.value);
   }
 
   nextQuestion(): void {
@@ -477,8 +431,8 @@ export class ConjugationForgeComponent {
 
     this.currentIndex.set(nextIdx);
     this.selectedAnswer.set(null);
-    this.typedInput.set('');
     this.showHint.set(false);
+    this.writeInput()?.reset();
 
     if (this.progress.settings().autoPlayAudio) {
       this.speech.speak(this.questions()[nextIdx].promptForm);

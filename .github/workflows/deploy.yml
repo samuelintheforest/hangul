@@ -1,4 +1,4 @@
-name: Deploy HangulFlow to GitHub Pages
+name: Deploy Hangu to GitHub Pages
 
 on:
   push:

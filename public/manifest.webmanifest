@@ -1,6 +1,6 @@
 {
-  "name": "HangulFlow — Korean Vocabulary & Grammar Trainer",
-  "short_name": "HangulFlow",
+  "name": "Hangu — Korean Vocabulary & Grammar Trainer",
+  "short_name": "Hangu",
   "description": "Minimalist Korean vocabulary, conjugation, sentence builder, and numbers trainer.",
   "start_url": "./",
   "scope": "./",

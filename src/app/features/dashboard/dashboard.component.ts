@@ -27,10 +27,10 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             </div>
             <div class="min-w-0 flex items-center">
               <span class="font-bold text-sm sm:text-base tracking-tight uppercase text-stone-900 dark:text-stone-100 truncate">
-                HangulFlow
+                Hangu
               </span>
               <span class="hidden sm:inline-block ml-2.5 text-[11px] font-mono px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-teal-800 dark:text-teal-300 font-semibold shrink-0">
-                1A · STUDY
+                Korean Vocabulary &amp; Grammar Trainer
               </span>
             </div>
           </div>
@@ -41,7 +41,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                 type="button"
                 (click)="pwaInstall.promptInstall()"
                 class="inline-flex items-center gap-1 px-2.5 h-[34px] sm:h-9 rounded-sm text-[12px] sm:text-xs font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white transition cursor-pointer"
-                title="Install HangulFlow to your home screen"
+                title="Install Hangu to your home screen"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -506,10 +506,10 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                     </span>
                   </div>
                   <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
-                    4-Option Quick Match
+                    Quick Match &amp; Write
                   </h3>
                   <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
-                    Smart distractors from the same category, Korean TTS audio, and KR↔EN direction toggle.
+                    4-option smart distractors or Write Korean mode with character match hints &amp; TTS audio.
                   </p>
                 </div>
                 <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
@@ -537,7 +537,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                     Sentence Organizer
                   </h3>
                   <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
-                    Construct Korean sentences from word tiles, with toggleable morpheme &amp; particle hover help.
+                    Assemble Korean sentences from word tiles or write them in Hangul, with toggleable hover help.
                   </p>
                 </div>
                 <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
@@ -593,7 +593,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                     Numbers &amp; Counters Lab
                   </h3>
                   <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
-                    Native vs. Sino classifier, counter matching, 한/두/세/네/스무 shortened forms, and real-life phrases.
+                    Interactive Drag &amp; Drop matching boards, Native vs. Sino drills, shortened forms, and phrase writing.
                   </p>
                 </div>
                 <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
@@ -623,7 +623,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                       Classic Flashcards
                     </h3>
                     <p class="text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-xl">
-                      Formal 3D flip cards with zero-peek advance, Spacebar flip, Left/Right self-grading (Still Learning vs. Know It), and present/past polite previews.
+                      Formal 3D flip cards with zero-peek advance, Write Mode practice, Spacebar flip, and Left/Right grading (Still Learning vs. Know It).
                     </p>
                   </div>
                 </div>

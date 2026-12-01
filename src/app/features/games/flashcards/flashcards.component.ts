@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
@@ -6,13 +6,17 @@ import { ProgressService, getStatusLabel } from '../../../core/services/progress
 import { SpeechService } from '../../../core/services/speech.service';
 import { VocabDataService } from '../../../core/services/vocab-data.service';
 import { AudioButtonComponent } from '../../../shared/components/audio-button.component';
+import {
+  HangulWriteInputComponent,
+  WriteSubmitEvent,
+} from '../../../shared/components/hangul-write-input.component';
 import { SessionSummaryComponent } from '../../../shared/components/session-summary.component';
 import { StudyHeaderComponent } from '../../../shared/components/study-header.component';
 
 @Component({
   selector: 'app-flashcards',
   standalone: true,
-  imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
+  imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent, HangulWriteInputComponent],
   template: `
     <div class="h-dvh max-h-dvh bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100 flex flex-col overflow-hidden">
       <app-study-header
@@ -34,45 +38,73 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
           <div class="my-auto w-full flex flex-col gap-3 sm:gap-4">
             <!-- Deck Controls -->
             <div class="flex flex-wrap items-center justify-between gap-2">
+              @if (!writePractice()) {
+                <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
+                  <button
+                    type="button"
+                    (click)="frontSide.set('kr'); isFlipped.set(false)"
+                    [class]="
+                      frontSide() === 'kr'
+                        ? 'px-2.5 sm:px-3 py-1 rounded-xs text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
+                        : 'px-2.5 sm:px-3 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
+                    "
+                  >
+                    Korean Front
+                  </button>
+                  <button
+                    type="button"
+                    (click)="frontSide.set('en'); isFlipped.set(false)"
+                    [class]="
+                      frontSide() === 'en'
+                        ? 'px-2.5 sm:px-3 py-1 rounded-xs text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
+                        : 'px-2.5 sm:px-3 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
+                    "
+                  >
+                    English Front
+                  </button>
+                </div>
+              } @else {
+                <span class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-300">
+                  Write Korean to Flip
+                </span>
+              }
+
               <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
                 <button
                   type="button"
-                  (click)="frontSide.set('kr'); isFlipped.set(false)"
+                  (click)="setWritePractice(false)"
                   [class]="
-                    frontSide() === 'kr'
-                      ? 'px-3 py-1 rounded-xs text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
-                      : 'px-3 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
+                    !writePractice()
+                      ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
                   "
                 >
-                  Korean Front
+                  Flip Card
                 </button>
                 <button
                   type="button"
-                  (click)="frontSide.set('en'); isFlipped.set(false)"
+                  (click)="setWritePractice(true)"
                   [class]="
-                    frontSide() === 'en'
-                      ? 'px-3 py-1 rounded-xs text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
-                      : 'px-3 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
+                    writePractice()
+                      ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
                   "
                 >
-                  English Front
+                  Write Mode
                 </button>
               </div>
-
-              <span class="hidden sm:inline text-xs font-mono text-stone-500 dark:text-stone-400">
-                Space flip · ← Still Learning · → Know It · R audio
-              </span>
             </div>
 
             <!-- 3D Flip Card -->
             <div class="perspective-1000">
               <div
-                (click)="toggleFlip()"
-                class="grid w-full transition-transform duration-300 preserve-3d cursor-pointer select-none"
+                (click)="onCardClick()"
+                class="grid w-full transition-transform duration-300 preserve-3d select-none"
+                [class.cursor-pointer]="!writePractice() || isFlipped()"
                 [class.rotate-y-180]="isFlipped()"
               >
                 <!-- Front Face -->
-                <div class="[grid-area:1/1] backface-hidden rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-7 min-h-[15rem] sm:min-h-[19rem] max-h-[54dvh] overflow-y-auto flex flex-col justify-between gap-3">
+                <div class="[grid-area:1/1] backface-hidden rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 min-h-[15rem] sm:min-h-[18rem] max-h-[54dvh] overflow-y-auto flex flex-col justify-between gap-3">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-700 dark:text-stone-300">
@@ -82,7 +114,7 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                         {{ statusLabel(card.id) }}
                       </span>
                     </div>
-                    @if (frontSide() === 'kr') {
+                    @if (!writePractice() && frontSide() === 'kr') {
                       <app-audio-button
                         [text]="card.baseKorean || card.korean"
                         [sentenceText]="card.exampleKo"
@@ -92,8 +124,8 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                     }
                   </div>
 
-                  <div class="text-center space-y-2 my-auto">
-                    @if (frontSide() === 'kr') {
+                  <div class="text-center space-y-3 my-auto">
+                    @if (!writePractice() && frontSide() === 'kr') {
                       <div class="hangul text-3xl sm:text-5xl font-bold text-stone-900 dark:text-stone-100">
                         {{ card.korean }}
                       </div>
@@ -107,22 +139,49 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                         {{ card.english }}
                       </div>
                     }
+
+                    @if (writePractice() && !isFlipped()) {
+                      <div class="text-left pt-2" (click)="$event.stopPropagation()">
+                        <app-hangul-write-input
+                          #writeInput
+                          [expected]="card.baseKorean || card.korean"
+                          [acceptedVariants]="acceptedWriteVariants(card)"
+                          placeholder="Write Korean word to check & flip..."
+                          [answered]="writeChecked()"
+                          (submitted)="onWriteSubmit($event)"
+                        />
+                      </div>
+                    }
                   </div>
 
                   <div class="text-center text-xs font-mono uppercase tracking-wider text-stone-400 dark:text-stone-500">
-                    Tap card to flip
+                    {{ writePractice() ? 'Submit Korean above or grade below' : 'Tap card to flip' }}
                   </div>
                 </div>
 
                 <!-- Back Face -->
                 <div
-                  class="[grid-area:1/1] backface-hidden rotate-y-180 rounded-md border border-teal-700/50 dark:border-teal-400/40 bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-7 min-h-[15rem] sm:min-h-[19rem] max-h-[54dvh] overflow-y-auto flex flex-col justify-between gap-3"
+                  class="[grid-area:1/1] backface-hidden rotate-y-180 rounded-md border border-teal-700/50 dark:border-teal-400/40 bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 min-h-[15rem] sm:min-h-[18rem] max-h-[54dvh] overflow-y-auto flex flex-col justify-between gap-3"
                   [class.invisible]="hideBackContent()"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
-                      {{ card.category }}
-                    </span>
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+                        {{ card.category }}
+                      </span>
+                      @if (writePractice() && writeCorrect() !== null) {
+                        <span
+                          class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-sm border"
+                          [class]="
+                            writeCorrect()
+                              ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
+                              : 'border-red-500 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300'
+                          "
+                        >
+                          {{ writeCorrect() ? 'Written Correct' : 'Check Answer' }}
+                        </span>
+                      }
+                    </div>
                     <app-audio-button
                       [text]="card.baseKorean || card.korean"
                       [sentenceText]="card.exampleKo"
@@ -132,7 +191,7 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                   </div>
 
                   <div class="text-center space-y-2.5 my-auto">
-                    @if (frontSide() === 'kr') {
+                    @if (!writePractice() && frontSide() === 'kr') {
                       <div class="text-xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100">
                         {{ card.english }}
                       </div>
@@ -208,7 +267,13 @@ export class FlashcardsComponent implements OnDestroy {
   private readonly nlp = inject(KoreanNlpService);
   private readonly speech = inject(SpeechService);
 
+  private readonly writeInput = viewChild<HangulWriteInputComponent>('writeInput');
+
   protected readonly frontSide = signal<'kr' | 'en'>('kr');
+  protected readonly writePractice = signal<boolean>(false);
+  protected readonly writeChecked = signal<boolean>(false);
+  protected readonly writeCorrect = signal<boolean | null>(null);
+
   protected readonly deck = signal<VocabEntry[]>([]);
   protected readonly currentIndex = signal<number>(0);
   protected readonly isFlipped = signal<boolean>(false);
@@ -248,6 +313,9 @@ export class FlashcardsComponent implements OnDestroy {
     const card = this.currentCard();
     if (!card) return;
 
+    const isInputFocused = (event.target as HTMLElement | null)?.tagName === 'INPUT';
+    if (isInputFocused) return;
+
     if (event.code === 'Space') {
       event.preventDefault();
       this.toggleFlip();
@@ -259,6 +327,38 @@ export class FlashcardsComponent implements OnDestroy {
       this.gradeCard(true);
     } else if (event.key.toLowerCase() === 'r') {
       event.preventDefault();
+      this.speakCardAudio(card);
+    } else if (event.key.toLowerCase() === 'h' && this.writePractice() && !this.isFlipped()) {
+      event.preventDefault();
+      this.writeInput()?.revealNextChar();
+    }
+  }
+
+  setWritePractice(enabled: boolean): void {
+    this.writePractice.set(enabled);
+    this.writeChecked.set(false);
+    this.writeCorrect.set(null);
+    this.isFlipped.set(false);
+    this.writeInput()?.reset();
+  }
+
+  acceptedWriteVariants(card: VocabEntry): string[] {
+    return [card.korean, card.presentPolite, card.pastPolite].filter(Boolean);
+  }
+
+  onCardClick(): void {
+    if (this.writePractice() && !this.isFlipped()) return;
+    this.toggleFlip();
+  }
+
+  onWriteSubmit(event: WriteSubmitEvent): void {
+    const card = this.currentCard();
+    if (!card || this.isAdvancing()) return;
+    this.writeChecked.set(true);
+    this.writeCorrect.set(event.correct);
+    this.hideBackContent.set(false);
+    this.isFlipped.set(true);
+    if (this.progress.settings().autoPlayAudio) {
       this.speakCardAudio(card);
     }
   }
@@ -282,14 +382,22 @@ export class FlashcardsComponent implements OnDestroy {
     this.isFlipped.set(false);
     this.isAdvancing.set(false);
     this.hideBackContent.set(false);
+    this.writeChecked.set(false);
+    this.writeCorrect.set(null);
     this.knownCount.set(0);
     this.learningCount.set(0);
     this.streak.set(0);
     this.bestStreak.set(0);
     this.missedIds.set([]);
     this.summaryData.set(null);
+    this.writeInput()?.reset();
 
-    if (this.progress.settings().autoPlayAudio && chosen[0] && this.frontSide() === 'kr') {
+    if (
+      this.progress.settings().autoPlayAudio &&
+      chosen[0] &&
+      !this.writePractice() &&
+      this.frontSide() === 'kr'
+    ) {
       this.speakCardAudio(chosen[0]);
     }
   }
@@ -344,7 +452,15 @@ export class FlashcardsComponent implements OnDestroy {
 
     if (!this.isFlipped()) {
       this.currentIndex.set(nextIdx);
-      if (this.progress.settings().autoPlayAudio && nextCard && this.frontSide() === 'kr') {
+      this.writeChecked.set(false);
+      this.writeCorrect.set(null);
+      this.writeInput()?.reset();
+      if (
+        this.progress.settings().autoPlayAudio &&
+        nextCard &&
+        !this.writePractice() &&
+        this.frontSide() === 'kr'
+      ) {
         this.speakCardAudio(nextCard);
       }
       return;
@@ -357,12 +473,20 @@ export class FlashcardsComponent implements OnDestroy {
     this.swapTimer = setTimeout(() => {
       this.hideBackContent.set(true);
       this.currentIndex.set(nextIdx);
+      this.writeChecked.set(false);
+      this.writeCorrect.set(null);
+      this.writeInput()?.reset();
     }, 150);
 
     this.settleTimer = setTimeout(() => {
       this.hideBackContent.set(false);
       this.isAdvancing.set(false);
-      if (this.progress.settings().autoPlayAudio && nextCard && this.frontSide() === 'kr') {
+      if (
+        this.progress.settings().autoPlayAudio &&
+        nextCard &&
+        !this.writePractice() &&
+        this.frontSide() === 'kr'
+      ) {
         this.speakCardAudio(nextCard);
       }
     }, 310);

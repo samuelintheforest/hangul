@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { MorphemeResolution, VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
@@ -6,6 +6,10 @@ import { ProgressService, getStatusLabel } from '../../../core/services/progress
 import { SpeechService } from '../../../core/services/speech.service';
 import { VocabDataService } from '../../../core/services/vocab-data.service';
 import { AudioButtonComponent } from '../../../shared/components/audio-button.component';
+import {
+  HangulWriteInputComponent,
+  WriteSubmitEvent,
+} from '../../../shared/components/hangul-write-input.component';
 import { SessionSummaryComponent } from '../../../shared/components/session-summary.component';
 import { StudyHeaderComponent } from '../../../shared/components/study-header.component';
 import { TooltipAnchor, WordTooltipComponent } from '../../../shared/components/word-tooltip.component';
@@ -25,7 +29,13 @@ interface SentenceQuestion {
 @Component({
   selector: 'app-sentence-builder',
   standalone: true,
-  imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent, WordTooltipComponent],
+  imports: [
+    StudyHeaderComponent,
+    AudioButtonComponent,
+    SessionSummaryComponent,
+    WordTooltipComponent,
+    HangulWriteInputComponent,
+  ],
   template: `
     <div class="h-dvh max-h-dvh bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100 flex flex-col overflow-hidden">
       <app-study-header
@@ -46,7 +56,7 @@ interface SentenceQuestion {
         } @else if (currentQuestion(); as q) {
           <div class="my-auto w-full flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   (click)="toggleMeaningHelp()"
@@ -62,11 +72,33 @@ interface SentenceQuestion {
                   ></span>
                   Meaning Help: {{ progress.settings().sentenceMeaningHelp ? 'On' : 'Off' }}
                 </button>
-                @if (progress.settings().sentenceMeaningHelp) {
-                  <span class="hidden sm:inline">Hover any chip for morpheme help</span>
-                }
               </div>
-              <span class="hidden sm:inline font-mono">Enter check · H hint · R audio</span>
+
+              <!-- Tile Bank vs Write Sentence Mode -->
+              <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
+                <button
+                  type="button"
+                  (click)="setInputMode('tiles')"
+                  [class]="
+                    inputMode() === 'tiles'
+                      ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
+                  "
+                >
+                  Tile Bank
+                </button>
+                <button
+                  type="button"
+                  (click)="setInputMode('write')"
+                  [class]="
+                    inputMode() === 'write'
+                      ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
+                  "
+                >
+                  Write Sentence
+                </button>
+              </div>
             </div>
 
             <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-4 sm:space-y-5">
@@ -80,15 +112,16 @@ interface SentenceQuestion {
                     <span [class]="statusBadgeClass(q.entry.id)">
                       {{ statusLabel(q.entry.id) }}
                     </span>
-                    @if (usedHoverHelp()) {
-                      <span class="text-[11px] font-mono px-2 py-0.5 rounded-sm border border-teal-700/30 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300">
-                        Tooltip used
-                      </span>
-                    }
                   </div>
                   <h2 class="text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100 leading-snug">
                     {{ q.entry.exampleEn }}
                   </h2>
+                  @if (inputMode() === 'write' && progress.settings().sentenceMeaningHelp) {
+                    <p class="text-xs text-stone-500 dark:text-stone-400">
+                      Key word: <span class="hangul font-semibold text-teal-800 dark:text-teal-300">{{ q.entry.korean }}</span>
+                      ({{ q.entry.english }})
+                    </p>
+                  }
                 </div>
 
                 <app-audio-button
@@ -99,108 +132,122 @@ interface SentenceQuestion {
                 />
               </div>
 
-              <!-- Answer Construction Zone -->
-              <div
-                class="min-h-16 sm:min-h-20 rounded-sm border-2 border-dashed p-3 sm:p-4 flex flex-wrap items-center gap-2 transition"
-                [class]="answerZoneClass()"
-              >
-                @if (placedTiles().length === 0) {
-                  <span class="text-sm text-stone-400 dark:text-stone-500 select-none">
-                    Tap Korean word tiles below to assemble the sentence...
-                  </span>
-                } @else {
-                  @for (tile of placedTiles(); track tile.uid) {
-                    <div class="relative inline-flex items-center">
-                      <button
-                        type="button"
-                        [disabled]="checked()"
-                        (click)="removeTile(tile)"
-                        (mouseenter)="onHoverTile(tile.text, $event)"
-                        (mouseleave)="clearTooltip()"
-                        class="hangul px-3 py-1.5 rounded-sm border border-teal-700/40 dark:border-teal-400/50 bg-teal-50 dark:bg-teal-950/50 text-teal-950 dark:text-teal-100 font-semibold text-base hover:bg-teal-100 dark:hover:bg-teal-900/50 transition cursor-pointer disabled:cursor-default"
-                      >
-                        {{ tile.text }}
-                      </button>
-                    </div>
-                  }
-                  @if (q.trailingPunctuation) {
-                    <span class="hangul text-lg font-bold text-stone-400 dark:text-stone-500 pl-0.5">
-                      {{ q.trailingPunctuation }}
+              @if (inputMode() === 'tiles') {
+                <!-- Answer Construction Zone -->
+                <div
+                  class="min-h-16 sm:min-h-20 rounded-sm border-2 border-dashed p-3 sm:p-4 flex flex-wrap items-center gap-2 transition"
+                  [class]="answerZoneClass()"
+                >
+                  @if (placedTiles().length === 0) {
+                    <span class="text-sm text-stone-400 dark:text-stone-500 select-none">
+                      Tap Korean word tiles below to assemble the sentence...
                     </span>
-                  }
-                }
-              </div>
-
-              <!-- Shuffled Word Bank -->
-              <div class="space-y-2">
-                <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                  {{
-                    progress.settings().sentenceMeaningHelp
-                      ? 'Word Bank (hover or tap ? for meaning)'
-                      : 'Word Bank (meaning help off)'
-                  }}
-                </div>
-                <div class="flex flex-wrap gap-2 min-h-14">
-                  @for (tile of bankTiles(); track tile.uid) {
-                    <div class="inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] hover:border-teal-700 dark:hover:border-teal-400 transition">
-                      <button
-                        type="button"
-                        [disabled]="checked()"
-                        (click)="placeTile(tile)"
-                        (mouseenter)="onHoverTile(tile.text, $event)"
-                        (mouseleave)="clearTooltip()"
-                        class="hangul px-3 py-2 text-base font-semibold text-stone-800 dark:text-stone-100 cursor-pointer disabled:opacity-50 disabled:cursor-default"
-                      >
-                        {{ tile.text }}
-                      </button>
-                      @if (progress.settings().sentenceMeaningHelp) {
+                  } @else {
+                    @for (tile of placedTiles(); track tile.uid) {
+                      <div class="relative inline-flex items-center">
                         <button
                           type="button"
-                          (click)="onTapInfo(tile.text, $event)"
-                          class="pr-2.5 pl-1 py-2 text-[11px] font-mono font-bold text-stone-400 hover:text-teal-700 dark:hover:text-teal-300 cursor-pointer"
-                          title="Inspect word & particle"
-                          aria-label="Inspect Korean word"
+                          [disabled]="checked()"
+                          (click)="removeTile(tile)"
+                          (mouseenter)="onHoverTile(tile.text, $event)"
+                          (mouseleave)="clearTooltip()"
+                          class="hangul px-3 py-1.5 rounded-sm border border-teal-700/40 dark:border-teal-400/50 bg-teal-50 dark:bg-teal-950/50 text-teal-950 dark:text-teal-100 font-semibold text-base hover:bg-teal-100 dark:hover:bg-teal-900/50 transition cursor-pointer disabled:cursor-default"
                         >
-                          ?
+                          {{ tile.text }}
                         </button>
-                      }
-                    </div>
+                      </div>
+                    }
+                    @if (q.trailingPunctuation) {
+                      <span class="hangul text-lg font-bold text-stone-400 dark:text-stone-500 pl-0.5">
+                        {{ q.trailingPunctuation }}
+                      </span>
+                    }
                   }
                 </div>
-              </div>
 
-              <!-- Action Controls -->
-              @if (!checked()) {
-                <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#e5dfd4] dark:border-[#2e343d]">
-                  <div class="flex items-center gap-2">
+                <!-- Shuffled Word Bank -->
+                <div class="space-y-2">
+                  <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                    {{
+                      progress.settings().sentenceMeaningHelp
+                        ? 'Word Bank (hover or tap ? for meaning)'
+                        : 'Word Bank (meaning help off)'
+                    }}
+                  </div>
+                  <div class="flex flex-wrap gap-2 min-h-14">
+                    @for (tile of bankTiles(); track tile.uid) {
+                      <div class="inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] hover:border-teal-700 dark:hover:border-teal-400 transition">
+                        <button
+                          type="button"
+                          [disabled]="checked()"
+                          (click)="placeTile(tile)"
+                          (mouseenter)="onHoverTile(tile.text, $event)"
+                          (mouseleave)="clearTooltip()"
+                          class="hangul px-3 py-2 text-base font-semibold text-stone-800 dark:text-stone-100 cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                        >
+                          {{ tile.text }}
+                        </button>
+                        @if (progress.settings().sentenceMeaningHelp) {
+                          <button
+                            type="button"
+                            (click)="onTapInfo(tile.text, $event)"
+                            class="pr-2.5 pl-1 py-2 text-[11px] font-mono font-bold text-stone-400 hover:text-teal-700 dark:hover:text-teal-300 cursor-pointer"
+                            title="Inspect word & particle"
+                            aria-label="Inspect Korean word"
+                          >
+                            ?
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <!-- Tile Action Controls -->
+                @if (!checked()) {
+                  <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#e5dfd4] dark:border-[#2e343d]">
+                    <div class="flex items-center gap-2">
+                      <button
+                        type="button"
+                        (click)="clearPlaced()"
+                        [disabled]="placedTiles().length === 0"
+                        class="px-3 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-semibold text-stone-600 dark:text-stone-300 hover:bg-[#ebe6dc] dark:hover:bg-[#252a32] disabled:opacity-40 transition cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        (click)="placeHintTile()"
+                        [disabled]="bankTiles().length === 0"
+                        class="px-3 py-2 rounded-sm border border-amber-400 dark:border-amber-500/40 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 disabled:opacity-40 transition cursor-pointer"
+                      >
+                        Hint Tile (H)
+                      </button>
+                    </div>
+
                     <button
                       type="button"
-                      (click)="clearPlaced()"
-                      [disabled]="placedTiles().length === 0"
-                      class="px-3 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-semibold text-stone-600 dark:text-stone-300 hover:bg-[#ebe6dc] dark:hover:bg-[#252a32] disabled:opacity-40 transition cursor-pointer"
+                      (click)="checkTileAnswer()"
+                      [disabled]="bankTiles().length > 0"
+                      class="px-5 py-2 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
                     >
-                      Clear
-                    </button>
-                    <button
-                      type="button"
-                      (click)="placeHintTile()"
-                      [disabled]="bankTiles().length === 0"
-                      class="px-3 py-2 rounded-sm border border-amber-400 dark:border-amber-500/40 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 disabled:opacity-40 transition cursor-pointer"
-                    >
-                      Hint Tile (H)
+                      Check (Enter)
                     </button>
                   </div>
-
-                  <button
-                    type="button"
-                    (click)="checkAnswer()"
-                    [disabled]="bankTiles().length > 0"
-                    class="px-5 py-2 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
-                  >
-                    Check (Enter)
-                  </button>
-                </div>
+                }
               } @else {
+                <!-- Write Sentence Mode -->
+                <app-hangul-write-input
+                  #writeInput
+                  [expected]="q.expectedTokens.join(' ')"
+                  [acceptedVariants]="[q.entry.exampleKo]"
+                  placeholder="Write the full Korean sentence..."
+                  [answered]="checked()"
+                  (submitted)="onWriteSubmit($event)"
+                />
+              }
+
+              @if (checked()) {
                 <!-- Result Banner -->
                 <div
                   class="rounded-sm border p-4 animate-pop"
@@ -216,7 +263,7 @@ interface SentenceQuestion {
                         class="text-xs font-mono font-bold uppercase tracking-wider"
                         [class]="isCorrect() ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'"
                       >
-                        {{ isCorrect() ? 'Perfect Sentence' : 'Correct Order:' }}
+                        {{ isCorrect() ? 'Perfect Sentence' : 'Correct Sentence:' }}
                       </div>
                       <p class="hangul text-lg font-bold text-stone-900 dark:text-stone-100">
                         {{ q.entry.exampleKo }}
@@ -264,6 +311,9 @@ export class SentenceBuilderComponent {
   private readonly nlp = inject(KoreanNlpService);
   private readonly speech = inject(SpeechService);
 
+  private readonly writeInput = viewChild<HangulWriteInputComponent>('writeInput');
+
+  protected readonly inputMode = signal<'tiles' | 'write'>('tiles');
   protected readonly questions = signal<SentenceQuestion[]>([]);
   protected readonly currentIndex = signal<number>(0);
   protected readonly placedTiles = signal<SentenceTile[]>([]);
@@ -302,25 +352,40 @@ export class SentenceBuilderComponent {
     const q = this.currentQuestion();
     if (!q) return;
 
-    if (event.key === 'Enter') {
-      if (this.checked()) {
-        event.preventDefault();
-        this.nextQuestion();
-      } else if (this.bankTiles().length === 0) {
-        event.preventDefault();
-        this.checkAnswer();
-      }
-    } else if (event.key.toLowerCase() === 'r') {
+    const isInputFocused = (event.target as HTMLElement | null)?.tagName === 'INPUT';
+
+    if (event.key === 'Enter' && this.checked()) {
+      event.preventDefault();
+      this.nextQuestion();
+    } else if (
+      event.key === 'Enter' &&
+      this.inputMode() === 'tiles' &&
+      !this.checked() &&
+      this.bankTiles().length === 0
+    ) {
+      event.preventDefault();
+      this.checkTileAnswer();
+    } else if (!isInputFocused && event.key.toLowerCase() === 'r') {
       event.preventDefault();
       this.speech.speakByMode(
         q.entry.baseKorean || q.entry.korean,
         q.entry.exampleKo,
         this.progress.settings().audioReadMode
       );
-    } else if (event.key.toLowerCase() === 'h' && !this.checked()) {
+    } else if (!isInputFocused && event.key.toLowerCase() === 'h' && !this.checked()) {
       event.preventDefault();
-      this.placeHintTile();
+      if (this.inputMode() === 'tiles') {
+        this.placeHintTile();
+      } else {
+        this.writeInput()?.revealNextChar();
+      }
     }
+  }
+
+  setInputMode(mode: 'tiles' | 'write'): void {
+    this.inputMode.set(mode);
+    this.clearTooltip();
+    this.writeInput()?.reset();
   }
 
   startRound(onlyIds?: string[]): void {
@@ -426,38 +491,19 @@ export class SentenceBuilderComponent {
     }
   }
 
-  checkAnswer(): void {
+  checkTileAnswer(): void {
     const q = this.currentQuestion();
     if (!q || this.checked() || this.bankTiles().length > 0) return;
 
     const attempt = this.placedTiles().map((t) => t.text).join(' ');
     const expected = q.expectedTokens.join(' ');
-    const correct = attempt === expected;
+    this.recordOutcome(q, attempt === expected);
+  }
 
-    this.checked.set(true);
-    this.isCorrect.set(correct);
-    this.progress.recordResult(q.entry.id, correct);
-
-    if (correct) {
-      this.correctCount.update((c) => c + 1);
-      this.streak.update((s) => {
-        const next = s + 1;
-        if (next > this.bestStreak()) this.bestStreak.set(next);
-        return next;
-      });
-    } else {
-      this.wrongCount.update((w) => w + 1);
-      this.streak.set(0);
-      this.missedIds.update((ids) => (ids.includes(q.entry.id) ? ids : [...ids, q.entry.id]));
-    }
-
-    if (this.progress.settings().autoPlayAudio) {
-      this.speech.speakByMode(
-        q.entry.baseKorean || q.entry.korean,
-        q.entry.exampleKo,
-        this.progress.settings().audioReadMode
-      );
-    }
+  onWriteSubmit(event: WriteSubmitEvent): void {
+    const q = this.currentQuestion();
+    if (!q || this.checked()) return;
+    this.recordOutcome(q, event.correct);
   }
 
   nextQuestion(): void {
@@ -537,6 +583,33 @@ export class SentenceBuilderComponent {
       : 'border-red-600 bg-red-50/40 dark:bg-red-950/20 animate-shake';
   }
 
+  private recordOutcome(q: SentenceQuestion, correct: boolean): void {
+    this.checked.set(true);
+    this.isCorrect.set(correct);
+    this.progress.recordResult(q.entry.id, correct);
+
+    if (correct) {
+      this.correctCount.update((c) => c + 1);
+      this.streak.update((s) => {
+        const next = s + 1;
+        if (next > this.bestStreak()) this.bestStreak.set(next);
+        return next;
+      });
+    } else {
+      this.wrongCount.update((w) => w + 1);
+      this.streak.set(0);
+      this.missedIds.update((ids) => (ids.includes(q.entry.id) ? ids : [...ids, q.entry.id]));
+    }
+
+    if (this.progress.settings().autoPlayAudio) {
+      this.speech.speakByMode(
+        q.entry.baseKorean || q.entry.korean,
+        q.entry.exampleKo,
+        this.progress.settings().audioReadMode
+      );
+    }
+  }
+
   private showTooltipFor(token: string, rect: DOMRect): void {
     const res = this.nlp.resolveToken(token, this.vocabData.entries());
     this.tooltipResolution.set(res);
@@ -556,5 +629,6 @@ export class SentenceBuilderComponent {
     this.usedHoverHelp.set(false);
     this.placedTiles.set([]);
     this.bankTiles.set(q ? [...q.initialBank] : []);
+    this.writeInput()?.reset();
   }
 }
