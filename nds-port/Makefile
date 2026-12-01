@@ -18,7 +18,11 @@ NITROFSDIR	:= nitrofiles
 # Use minimal ARM7 core with libnds sound FIFO (supports ADPCM soundPlaySample cleanly)
 ARM7ELF		:= $(BLOCKSDS)/sys/arm7/main_core/arm7_minimal.elf
 
-CXXFLAGS	+= -std=gnu++20 -Wextra
+# Compile and link in 32-bit ARM mode (-marm) to avoid Thumb-1 LDMIA Rn,{...,Rn}
+# writeback JIT bugs in older NTR emulators like DraStic (Anbernic RG DS).
+CFLAGS		+= -marm
+CXXFLAGS	+= -marm -std=gnu++20 -Wextra
+LDFLAGS		+= -marm
 
 include $(BLOCKSDS)/sys/default_makefiles/rom_arm9/Makefile
 
