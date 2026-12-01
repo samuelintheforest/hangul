@@ -55,11 +55,14 @@ int main(int argc, char** argv) {
   int bgSub = bgInitSub(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
   bgSetPriority(bgMain, 0);
   bgSetPriority(0, 1); // Hardware 3D on BG0 sits behind transparent BG3 regions!
+  bgUpdate();
 
   initHardware3D();
   soundEnable();
 
-  hangu::AppContext ctx;
+  // Allocate large engine state and 96 KB framebuffers on heap (ARM9 DTCM stack is only 16 KB!)
+  auto ctxPtr = std::make_unique<hangu::AppContext>();
+  hangu::AppContext& ctx = *ctxPtr;
   ctx.rng.reseed(static_cast<uint32_t>(std::time(nullptr)) ^ 0xA5A55A5Au);
 
   bool nitroOk = nitroFSInit(nullptr);
@@ -75,8 +78,10 @@ int main(int argc, char** argv) {
   }
   ctx.audio.setSpeedMode(ctx.progress.settings().audioSpeed);
 
-  hangu::Canvas2D topCanvas(ctx.font);
-  hangu::Canvas2D botCanvas(ctx.font);
+  auto topCanvasPtr = std::make_unique<hangu::Canvas2D>(ctx.font);
+  auto botCanvasPtr = std::make_unique<hangu::Canvas2D>(ctx.font);
+  hangu::Canvas2D& topCanvas = *topCanvasPtr;
+  hangu::Canvas2D& botCanvas = *botCanvasPtr;
   ctx.topCanvas = &topCanvas;
   ctx.botCanvas = &botCanvas;
 

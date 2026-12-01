@@ -35,6 +35,7 @@ cmake -B nds-port/build-host -S nds-port -DBUILD_HOST_TESTS=ON
 cmake --build nds-port/build-host
 ctest --test-dir nds-port/build-host --output-on-failure
 
-# 5. Launch in DeSmuME (or copy hangu-ds.nds to your DS/DSi/3DS SD card)
-desmume nds-port/hangu-ds.nds
+# 5. Launch in melonDS (recommended for devkitPro libnds 2.x / Calico; DeSmuME 0.9.13 does not support Calico)
+#    or copy hangu-ds.nds to your DS/DSi/3DS SD card / flashcart
+flatpak run net.kuribo64.melonDS nds-port/hangu-ds.nds
 ```
