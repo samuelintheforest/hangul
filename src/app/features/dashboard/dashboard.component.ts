@@ -618,31 +618,59 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               <!-- Game 5: Classic Flashcards -->
               <a
                 routerLink="/play/flashcards"
-                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4 md:col-span-2 lg:col-span-2"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
               >
-                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div>
-                    <div class="flex items-center gap-2 mb-3">
-                      <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-amber-700 dark:text-amber-400">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
-                          <rect width="18" height="14" x="3" y="5" rx="2" />
-                          <path d="M3 10h18" />
-                        </svg>
-                      </span>
-                      <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
-                        05 · 3D Flip Deck
-                      </span>
-                    </div>
-                    <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
-                      Classic Flashcards
-                    </h3>
-                    <p class="text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-xl">
-                      Formal 3D flip cards with zero-peek advance, Write Mode practice, Spacebar flip, and Left/Right grading (Still Learning vs. Know It).
-                    </p>
+                <div>
+                  <div class="flex items-center justify-between mb-3">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-amber-700 dark:text-amber-400">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                        <rect width="18" height="14" x="3" y="5" rx="2" />
+                        <path d="M3 10h18" />
+                      </svg>
+                    </span>
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                      05 · Flip Deck
+                    </span>
                   </div>
+                  <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
+                    Classic Flashcards
+                  </h3>
+                  <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
+                    3D flip cards with zero-peek advance, Write Mode practice, and Still Learning vs. Know It grading.
+                  </p>
                 </div>
                 <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
                   Open deck <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                </div>
+              </a>
+
+              <!-- Game 6: 3D Spatial Prepositions Lab -->
+              <a
+                routerLink="/play/positions"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <div class="flex items-center justify-between mb-3">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-teal-800 dark:text-teal-400">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                        <path d="m3.3 7 8.7 5 8.7-5" />
+                        <path d="M12 22V12" />
+                      </svg>
+                    </span>
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                      06 · 3D Space
+                    </span>
+                  </div>
+                  <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
+                    3D Prepositions Lab
+                  </h3>
+                  <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
+                    Rotatable 3D scenes for 위, 아래, 앞, 뒤, 사이, 안, 밖 &amp; directions — Spot or Place objects in 3D.
+                  </p>
+                </div>
+                <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
+                  Explore 3D <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
 

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { decomposeHangulSyllable } from '../../core/services/korean-nlp.service';
 import { ProgressService } from '../../core/services/progress.service';
 import { AudioButtonComponent } from '../../shared/components/audio-button.component';
+import { SpatialKey, SpatialScene3dComponent } from '../../shared/components/spatial-scene-3d.component';
 import {
   BATCHIM_RULE_ROWS,
   BATCHIM_SAMPLES,
@@ -22,7 +23,7 @@ type CheatLessonFilter = 'all' | 'L1-3' | 'L4-6' | 'L7-9';
 @Component({
   selector: 'app-grammar-guide',
   standalone: true,
-  imports: [RouterLink, AudioButtonComponent],
+  imports: [RouterLink, AudioButtonComponent, SpatialScene3dComponent],
   template: `
     <div class="min-h-screen bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100">
       <!-- Top Bar -->
@@ -682,7 +683,7 @@ type CheatLessonFilter = 'all' | 'L1-3' | 'L4-6' | 'L7-9';
               </div>
             </section>
 
-            <!-- Interactive Spatial Position Map -->
+            <!-- Interactive Spatial Position Map + Live 3D Visual -->
             <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -691,7 +692,16 @@ type CheatLessonFilter = 'all' | 'L1-3' | 'L4-6' | 'L7-9';
                     Word order is reversed from English: <strong class="hangul">[Noun] + [Position] + 에 있어요 / 없어요</strong>
                   </p>
                 </div>
+                <a routerLink="/play/positions" class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-300 hover:underline">
+                  Practice in 3D Lab →
+                </a>
               </div>
+
+              <app-spatial-scene-3d
+                [activeKey]="selectedPos3dKey()"
+                [showLabels]="true"
+                [height]="225"
+              />
 
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 @for (pos of positionWords; track pos.ko) {
@@ -994,6 +1004,10 @@ export class GrammarGuideComponent {
   protected readonly selectedDemo = signal<ConjugationDemo>(CONJUGATION_DEMOS[0]);
   protected readonly positionWords = POSITION_WORDS;
   protected readonly selectedPos = signal<PositionWord>(POSITION_WORDS[0]);
+  protected readonly selectedPos3dKey = computed<SpatialKey>(() => {
+    const ko = this.selectedPos().ko;
+    return ko.startsWith('아래') ? '아래' : (ko as SpatialKey);
+  });
   protected readonly nativeList = NATIVE_NUMBERS;
   protected readonly sinoList = SINO_NUMBERS;
 

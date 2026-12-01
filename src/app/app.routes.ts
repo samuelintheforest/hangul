@@ -40,6 +40,13 @@ export const routes: Routes = [
       import('./features/games/flashcards/flashcards.component').then((m) => m.FlashcardsComponent),
   },
   {
+    path: 'play/positions',
+    loadComponent: () =>
+      import('./features/games/positions-lab/positions-lab.component').then(
+        (m) => m.PositionsLabComponent
+      ),
+  },
+  {
     path: 'grammar',
     loadComponent: () =>
       import('./features/grammar/grammar-guide.component').then((m) => m.GrammarGuideComponent),
