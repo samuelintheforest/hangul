@@ -631,6 +631,37 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   Open deck <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
+
+              <!-- Visual Grammar Guide (Lessons 1–9) -->
+              <a
+                routerLink="/grammar"
+                class="group rounded-md border border-teal-700/40 dark:border-teal-400/30 bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4 md:col-span-2 lg:col-span-3"
+              >
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="space-y-1">
+                    <div class="flex items-center gap-2">
+                      <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm border border-teal-700/30 bg-teal-700 text-white">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                        </svg>
+                      </span>
+                      <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-teal-700/30 text-teal-800 dark:text-teal-300 font-semibold">
+                        Reference · Lessons 1–9
+                      </span>
+                    </div>
+                    <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
+                      Visual Korean Grammar Guide
+                    </h3>
+                    <p class="text-sm text-stone-600 dark:text-stone-400">
+                      Interactive Batchim tester, Vowel Harmony &amp; Conjugation breakdown, Spatial Position map, 에 vs. 에서 contrast, pronunciation rules, and Lessons 1–9 cheat sheet.
+                    </p>
+                  </div>
+                  <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1 shrink-0">
+                    Open Grammar Guide <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                  </div>
+                </div>
+              </a>
             </div>
           </section>
         }

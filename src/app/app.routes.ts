@@ -40,6 +40,11 @@ export const routes: Routes = [
       import('./features/games/flashcards/flashcards.component').then((m) => m.FlashcardsComponent),
   },
   {
+    path: 'grammar',
+    loadComponent: () =>
+      import('./features/grammar/grammar-guide.component').then((m) => m.GrammarGuideComponent),
+  },
+  {
     path: '**',
     redirectTo: '',
   },
