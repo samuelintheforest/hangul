@@ -78,16 +78,40 @@ void Canvas2D::drawRing(int cx, int cy, int radius, int thickness, int percent,
   int rOut2 = radius * radius;
   int rIn = std::max(1, radius - thickness);
   int rIn2 = rIn * rIn;
-  float maxAngle = (static_cast<float>(std::max(0, std::min(100, percent))) / 100.0f) * 6.2831853f;
+  int p = std::max(0, std::min(100, percent));
+  // Clockwise angle in 0..3600 tenths of a degree starting from 12 o'clock (pure integer!)
+  int maxDeg10 = p * 36;
+
+  auto angleDeg10 = [](int dx, int dy) -> int {
+    // 12 o'clock is (dx=0, dy<0) -> let x = dx, y = -dy so 12 o'clock is +y axis
+    int x = dx;
+    int y = -dy;
+    if (x == 0 && y == 0) return 0;
+    int ax = x < 0 ? -x : x;
+    int ay = y < 0 ? -y : y;
+    // Fast integer atan approximation in 0..450 tenths of a degree for 0 <= min/max <= 1
+    int mn = ax < ay ? ax : ay;
+    int mx = ax > ay ? ax : ay;
+    int oct = (450 * mn) / mx;
+    int deg = 0;
+    if (x >= 0 && y > 0) {
+      deg = (ax <= ay) ? oct : (900 - oct);
+    } else if (x > 0 && y <= 0) {
+      deg = (ay <= ax) ? (900 + oct) : (1800 - oct);
+    } else if (x <= 0 && y < 0) {
+      deg = (ax <= ay) ? (1800 + oct) : (2700 - oct);
+    } else {
+      deg = (ay <= ax) ? (2700 + oct) : (3600 - oct);
+    }
+    return deg;
+  };
 
   for (int dy = -radius; dy <= radius; ++dy) {
     for (int dx = -radius; dx <= radius; ++dx) {
       int d2 = dx * dx + dy * dy;
       if (d2 >= rIn2 && d2 <= rOut2) {
-        // Angle starting at 12 o'clock clockwise
-        float ang = std::atan2(static_cast<float>(dx), static_cast<float>(-dy));
-        if (ang < 0.0f) ang += 6.2831853f;
-        putPixel(cx + dx, cy + dy, (percent > 0 && ang <= maxAngle) ? fg : bg);
+        bool fill = (p >= 100) || (p > 0 && angleDeg10(dx, dy) <= maxDeg10);
+        putPixel(cx + dx, cy + dy, fill ? fg : bg);
       }
     }
   }
