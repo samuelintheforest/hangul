@@ -1025,15 +1025,7 @@ export class NumbersCountersComponent implements OnDestroy {
 
     this.selectedAnswer.set(answer);
     this.gradeCorrect.set(correct);
-
-    if (q.linkedKoreanKey) {
-      const matched = this.vocabData
-        .entries()
-        .find((e) => e.baseKorean === q.linkedKoreanKey || e.korean === q.linkedKoreanKey);
-      if (matched) {
-        this.progress.recordResult(matched.id, correct);
-      }
-    }
+    // Practice-only mode: does not alter mastery or SRS progression
 
     if (correct) {
       this.correctCount.update((c) => c + 1);

@@ -1175,15 +1175,7 @@ export class CalendarLabComponent implements OnDestroy {
 
     this.selectedAnswer.set(answer);
     this.gradeCorrect.set(correct);
-
-    if (q.spec.vocabLookupKey) {
-      const matched = this.vocabData
-        .entries()
-        .find((e) => (e.baseKorean || e.korean) === q.spec.vocabLookupKey);
-      if (matched) {
-        this.progress.recordResult(matched.id, correct);
-      }
-    }
+    // Practice-only mode: does not alter mastery or SRS progression
 
     if (correct) {
       this.correctCount.update((c) => c + 1);

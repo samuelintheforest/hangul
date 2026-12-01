@@ -530,7 +530,7 @@ export class ConjugationForgeComponent implements OnDestroy {
 
     this.selectedAnswer.set(answer);
     this.gradeCorrect.set(correct);
-    this.progress.recordResult(q.entry.id, correct);
+    // Practice-only mode: does not alter mastery or SRS progression
 
     if (correct) {
       this.correctCount.update((c) => c + 1);

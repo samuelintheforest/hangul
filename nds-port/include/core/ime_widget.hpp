@@ -23,6 +23,7 @@ struct InputState {
 struct ImeWidgetResult {
   bool submitted = false;
   bool correct = false;
+  bool typoWarning = false;
   std::string value;
 };
 
@@ -37,8 +38,17 @@ public:
   void revealHint();
   std::string value() const { return ime_.text(); }
 
-  ImeWidgetResult update(const InputState& in, int yOrigin = 74, bool disabled = false);
-  void draw(Canvas2D& c, const ThemePalette& pal, int yOrigin = 74, bool disabled = false) const;
+  ImeWidgetResult update(const InputState& in,
+                         int yOrigin = 74,
+                         bool disabled = false,
+                         bool allowHint = true,
+                         bool allowTypoTolerance = true);
+  void draw(Canvas2D& c,
+            const ThemePalette& pal,
+            int yOrigin = 74,
+            bool disabled = false,
+            bool allowHint = true,
+            const char* submitLabel = "Check") const;
 
 private:
   HangulIme ime_;

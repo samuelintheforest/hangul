@@ -19,8 +19,18 @@ struct HangulParts {
 HangulParts decomposeHangulCodepoint(uint32_t cp);
 uint32_t composeHangulCodepoint(int initialIdx, int medialIdx, int finalIdx);
 
+struct WriteMatchResult {
+  bool correct = false;
+  bool typoWarning = false;
+};
+
 std::string normalizeKoreanAnswer(std::string_view text);
 std::string normalizeKoreanForCompare(std::string_view text);
+int levenshteinCodepoints(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b);
+WriteMatchResult evaluateKoreanWriteAnswer(std::string_view attempt,
+                                           std::string_view expected,
+                                           const std::vector<std::string>& acceptedVariants = {},
+                                           bool allowTypoTolerance = true);
 bool isKoreanWriteMatch(std::string_view attempt,
                         std::string_view expected,
                         const std::vector<std::string>& acceptedVariants = {});

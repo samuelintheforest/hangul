@@ -3,6 +3,12 @@ import { Component, ElementRef, computed, input, output, signal, viewChild } fro
 export interface WriteSubmitEvent {
   value: string;
   correct: boolean;
+  typoWarning?: boolean;
+}
+
+export interface WriteMatchResult {
+  correct: boolean;
+  typoWarning: boolean;
 }
 
 export function normalizeKoreanAnswer(text: string): string {
@@ -18,17 +24,63 @@ export function normalizeKoreanForCompare(text: string): string {
     .toLowerCase();
 }
 
+export function levenshteinDistance(a: string, b: string): number {
+  const arrA = Array.from(a);
+  const arrB = Array.from(b);
+  const m = arrA.length;
+  const n = arrB.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  let prev = new Array<number>(n + 1);
+  let curr = new Array<number>(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = arrA[i - 1] === arrB[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    [prev, curr] = [curr, prev];
+  }
+  return prev[n];
+}
+
+export function evaluateKoreanWriteAnswer(
+  attempt: string,
+  expected: string,
+  acceptedVariants: string[] = [],
+  allowTypoTolerance = true
+): WriteMatchResult {
+  const normAttempt = normalizeKoreanForCompare(attempt);
+  if (!normAttempt) return { correct: false, typoWarning: false };
+
+  const targets = [expected, ...acceptedVariants]
+    .map((t) => normalizeKoreanForCompare(t))
+    .filter(Boolean);
+
+  if (targets.includes(normAttempt)) {
+    return { correct: true, typoWarning: false };
+  }
+
+  if (allowTypoTolerance) {
+    for (const target of targets) {
+      if (Array.from(target).length >= 5 && levenshteinDistance(normAttempt, target) <= 1) {
+        return { correct: true, typoWarning: true };
+      }
+    }
+  }
+
+  return { correct: false, typoWarning: false };
+}
+
 export function isKoreanWriteMatch(
   attempt: string,
   expected: string,
   acceptedVariants: string[] = []
 ): boolean {
-  const normAttempt = normalizeKoreanForCompare(attempt);
-  if (!normAttempt) return false;
-  const targets = [expected, ...acceptedVariants]
-    .map((t) => normalizeKoreanForCompare(t))
-    .filter(Boolean);
-  return targets.includes(normAttempt);
+  return evaluateKoreanWriteAnswer(attempt, expected, acceptedVariants, false).correct;
 }
 
 @Component({
@@ -52,29 +104,31 @@ export function isKoreanWriteMatch(
 
         @if (!answered()) {
           <div class="flex gap-2">
-            <button
-              type="button"
-              (click)="revealNextChar()"
-              class="px-3 py-2.5 rounded-sm border border-amber-400 dark:border-amber-500/40 text-xs font-mono font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer shrink-0"
-              title="Fill next Korean character (H)"
-            >
-              +Char (H)
-            </button>
+            @if (allowHint()) {
+              <button
+                type="button"
+                (click)="revealNextChar()"
+                class="px-3 py-2.5 rounded-sm border border-amber-400 dark:border-amber-500/40 text-xs font-mono font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer shrink-0"
+                title="Fill next Korean character (H)"
+              >
+                +Char (H)
+              </button>
+            }
             <button
               type="submit"
               [disabled]="value().trim().length === 0"
               class="flex-1 sm:flex-none px-5 py-2.5 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
             >
-              Check
+              {{ submitLabel() }}
             </button>
           </div>
         }
       </div>
 
       <!-- Syllable count slots + live character diff -->
-      @if (!answered()) {
+      @if (!answered() && showSlots()) {
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-stone-500 dark:text-stone-400 px-0.5">
-          @if (diffChars().length > 0) {
+          @if (diffChars().length > 0 && showLiveDiff()) {
             <div class="flex items-center gap-2">
               <span>Match:</span>
               <div class="hangul inline-flex gap-0.5 text-base font-bold">
@@ -109,7 +163,12 @@ export class HangulWriteInputComponent {
   readonly expected = input.required<string>();
   readonly acceptedVariants = input<string[]>([]);
   readonly placeholder = input<string>('Type Korean Hangul...');
+  readonly submitLabel = input<string>('Check');
   readonly answered = input<boolean>(false);
+  readonly allowHint = input<boolean>(true);
+  readonly allowTypoTolerance = input<boolean>(true);
+  readonly showSlots = input<boolean>(true);
+  readonly showLiveDiff = input<boolean>(true);
 
   readonly submitted = output<WriteSubmitEvent>();
 
@@ -154,7 +213,7 @@ export class HangulWriteInputComponent {
   }
 
   revealNextChar(): void {
-    if (this.answered()) return;
+    if (this.answered() || !this.allowHint()) return;
     const current = this.value().trimStart();
     const primary = this.cleanExpected();
     const candidates = [primary, ...this.acceptedVariants().map((v) => normalizeKoreanAnswer(v))].filter(
@@ -180,7 +239,12 @@ export class HangulWriteInputComponent {
     const raw = this.value().trim();
     if (!raw) return;
     this.inputEl()?.nativeElement?.blur();
-    const correct = isKoreanWriteMatch(raw, this.expected(), this.acceptedVariants());
-    this.submitted.emit({ value: raw, correct });
+    const evalRes = evaluateKoreanWriteAnswer(
+      raw,
+      this.expected(),
+      this.acceptedVariants(),
+      this.allowTypoTolerance()
+    );
+    this.submitted.emit({ value: raw, correct: evalRes.correct, typoWarning: evalRes.typoWarning });
   }
 }

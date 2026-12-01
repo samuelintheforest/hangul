@@ -681,12 +681,10 @@ export class PositionsLabComponent implements OnDestroy {
   private recordOutcome(spec: PrepositionSpec, correct: boolean): void {
     this.gradeCorrect.set(correct);
 
+    // Practice-only mode: does not alter mastery or SRS progression
     const matched = this.vocabData
       .entries()
       .find((e) => (e.baseKorean || e.korean) === spec.key);
-    if (matched) {
-      this.progress.recordResult(matched.id, correct);
-    }
 
     if (correct) {
       this.correctCount.update((c) => c + 1);

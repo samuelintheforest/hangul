@@ -3,13 +3,21 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 
 namespace hangu {
 
 namespace {
 
 constexpr uint32_t kSaveMagic = 0x56534E48u; // "HNSV"
-constexpr uint16_t kSaveVersion = 1;
+constexpr uint16_t kSaveVersionV1 = 1;
+constexpr uint16_t kSaveVersionV2 = 2;
+
+uint32_t currentEpochSec(uint32_t provided) {
+  if (provided != 0) return provided;
+  std::time_t t = std::time(nullptr);
+  return t > 0 ? static_cast<uint32_t>(t) : 0u;
+}
 
 uint32_t crc32(const uint8_t* data, size_t len) {
   uint32_t crc = 0xFFFFFFFFu;
@@ -30,7 +38,22 @@ struct SaveHeader {
   AppSettings settings;
 };
 
+struct WordProgressV1 {
+  uint32_t idHash;
+  uint16_t seenCount;
+  uint16_t correctCount;
+  uint16_t wrongCount;
+  uint8_t streak;
+  MasteryStatus status;
+};
+
 } // namespace
+
+MasteryStatus deriveMasteryStatus(uint8_t masteryState) {
+  if (masteryState >= 3) return MasteryStatus::Mastered;
+  if (masteryState >= 1) return MasteryStatus::Learning;
+  return MasteryStatus::New;
+}
 
 MasteryStatus computeMasteryStatus(int seenCount, int correctCount, int streak) {
   if (correctCount >= 3 && streak >= 2) return MasteryStatus::Mastered;
@@ -38,13 +61,32 @@ MasteryStatus computeMasteryStatus(int seenCount, int correctCount, int streak) 
   return MasteryStatus::New;
 }
 
+bool isFullyMastered(const WordProgress& wp) {
+  return wp.masteryState == 3 &&
+         wp.intervalDays >= kFullyMasteredIntervalDays &&
+         wp.distinctCorrectDays >= kFullyMasteredDistinctDays;
+}
+
+bool isSrsDue(const WordProgress& wp, uint32_t nowSec) {
+  if (wp.masteryState != 3) return false;
+  if (wp.nextReviewSec == 0) return true;
+  return wp.nextReviewSec <= nowSec;
+}
+
 const char* getStatusLabel(MasteryStatus status) {
   switch (status) {
-    case MasteryStatus::Mastered: return "Mastered";
+    case MasteryStatus::Mastered: return "Learned";
     case MasteryStatus::Learning: return "Learning";
     case MasteryStatus::New:
-    default: return "New";
+    default: return "Unseen";
   }
+}
+
+const char* getMasteryStateLabel(const WordProgress& wp) {
+  if (wp.masteryState == 0) return "Unseen";
+  if (wp.masteryState == 1) return wp.lapses > 0 ? "Relearning" : "Familiar";
+  if (wp.masteryState == 2) return "Known";
+  return isFullyMastered(wp) ? "Full Master" : "Learned";
 }
 
 std::string getPreferredKoreanText(const VocabEntry& entry, VerbDisplayForm form) {
@@ -59,35 +101,193 @@ std::string getPreferredSpeechText(const VocabEntry& entry, VerbDisplayForm form
   return entry.baseKorean.empty() ? entry.korean : entry.baseKorean;
 }
 
+LearnAttemptOutcome applyLearnAttempt(const WordProgress& existingIn, const LearnAttemptInput& input) {
+  WordProgress prev = existingIn;
+  prev.idHash = input.idHash;
+  if (prev.easeFactorX100 < kMinEaseFactorX100) prev.easeFactorX100 = kDefaultEaseFactorX100;
+
+  WordProgress next = prev;
+  uint32_t nowSec = currentEpochSec(input.nowSec);
+
+  uint32_t clampedMs = std::min<uint32_t>(input.responseMs, 60000u);
+  next.avgResponseMs = prev.avgResponseMs > 0
+                           ? (prev.avgResponseMs * 7u + clampedMs * 3u + 5u) / 10u
+                           : clampedMs;
+
+  bool hesitant = input.correct &&
+                  ((input.promptType == PromptType::Pick && clampedMs > kPickHesitationMs) ||
+                   (input.promptType == PromptType::Write && clampedMs > kWriteHesitationMs));
+
+  bool wasLeech = prev.isLeech != 0;
+  bool demotedToPick = false;
+
+  if (next.seenCount < 65535u) next.seenCount++;
+
+  if (input.correct) {
+    if (next.correctCount < 65535u) next.correctCount++;
+    if (next.streak < 255u) next.streak++;
+
+    uint16_t todayDay = static_cast<uint16_t>(nowSec / kDaySeconds);
+    if (todayDay == 0) todayDay = 1;
+    if (next.lastCorrectDayNum != todayDay) {
+      if (next.distinctCorrectDays < 65535u) next.distinctCorrectDays++;
+      next.lastCorrectDayNum = todayDay;
+    }
+
+    if (prev.masteryState == 0) {
+      next.masteryState = 1;
+    } else if (prev.masteryState == 1) {
+      next.masteryState = 2;
+    } else if (prev.masteryState == 2) {
+      next.masteryState = 3;
+      next.intervalDays = 1;
+      next.nextReviewSec = nowSec + kDaySeconds;
+    } else {
+      next.masteryState = 3;
+      if (!hesitant && !input.wasTypoTolerance) {
+        next.easeFactorX100 = std::min<uint16_t>(kMaxEaseFactorX100, static_cast<uint16_t>(next.easeFactorX100 + 10));
+      }
+      if (next.intervalDays == 0) {
+        next.intervalDays = 1;
+      } else if (next.intervalDays == 1) {
+        next.intervalDays = 6;
+      } else {
+        uint32_t scaled = (static_cast<uint32_t>(next.intervalDays) * next.easeFactorX100 + 50u) / 100u;
+        uint32_t minNext = static_cast<uint32_t>(next.intervalDays) + 1u;
+        next.intervalDays = static_cast<uint16_t>(std::min<uint32_t>(3650u, std::max(scaled, minNext)));
+      }
+      next.nextReviewSec = nowSec + static_cast<uint32_t>(next.intervalDays) * kDaySeconds;
+    }
+  } else {
+    if (next.wrongCount < 65535u) next.wrongCount++;
+    next.streak = 0;
+
+    if (input.confusedWithHash != 0 && input.confusedWithHash != input.idHash) {
+      uint32_t updated[4] = {input.confusedWithHash, 0, 0, 0};
+      int w = 1;
+      for (int i = 0; i < 4 && w < 4; ++i) {
+        if (prev.confusedIds[i] != 0 && prev.confusedIds[i] != input.confusedWithHash) {
+          updated[w++] = prev.confusedIds[i];
+        }
+      }
+      std::memcpy(next.confusedIds, updated, sizeof(updated));
+    }
+
+    if (prev.masteryState == 0) {
+      next.masteryState = 0;
+    } else if (prev.masteryState == 1) {
+      next.masteryState = 0;
+      demotedToPick = true;
+    } else if (prev.masteryState == 2) {
+      if (next.lapses < 255u) next.lapses++;
+      next.easeFactorX100 = static_cast<uint16_t>(
+          std::max<int>(kMinEaseFactorX100, static_cast<int>(next.easeFactorX100) - 15));
+      if (next.lapses >= kLeechLapseThreshold) next.isLeech = 1;
+      if (next.isLeech) {
+        next.masteryState = 0;
+        demotedToPick = true;
+      } else {
+        next.masteryState = 1;
+      }
+    } else {
+      if (next.lapses < 255u) next.lapses++;
+      next.easeFactorX100 = static_cast<uint16_t>(
+          std::max<int>(kMinEaseFactorX100, static_cast<int>(next.easeFactorX100) - 20));
+      next.intervalDays = 0;
+      next.nextReviewSec = 0;
+      if (next.lapses >= kLeechLapseThreshold) next.isLeech = 1;
+      if (next.isLeech) {
+        next.masteryState = 0;
+        demotedToPick = true;
+      } else {
+        next.masteryState = 1;
+      }
+    }
+  }
+
+  next.status = deriveMasteryStatus(next.masteryState);
+
+  LearnAttemptOutcome out{};
+  out.previous = prev;
+  out.next = next;
+  out.hesitant = hesitant;
+  out.newlyFlaggedLeech = !wasLeech && (next.isLeech != 0);
+  out.demotedToPick = demotedToPick;
+  return out;
+}
+
 void ProgressService::loadSave(const char* path) {
   std::FILE* f = std::fopen(path, "rb");
   if (!f) return;
 
   SaveHeader hdr{};
-  if (std::fread(&hdr, sizeof(hdr), 1, f) != 1 || hdr.magic != kSaveMagic || hdr.version != kSaveVersion) {
+  if (std::fread(&hdr, sizeof(hdr), 1, f) != 1 || hdr.magic != kSaveMagic) {
     std::fclose(f);
     return;
   }
 
-  std::vector<WordProgress> records(hdr.recordCount);
-  if (hdr.recordCount > 0 && std::fread(records.data(), sizeof(WordProgress), hdr.recordCount, f) != hdr.recordCount) {
+  if (hdr.version == kSaveVersionV2) {
+    std::vector<WordProgress> records(hdr.recordCount);
+    if (hdr.recordCount > 0 &&
+        std::fread(records.data(), sizeof(WordProgress), hdr.recordCount, f) != hdr.recordCount) {
+      std::fclose(f);
+      return;
+    }
     std::fclose(f);
+
+    uint32_t expected = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
+    if (!records.empty()) {
+      expected ^= crc32(reinterpret_cast<const uint8_t*>(records.data()),
+                        records.size() * sizeof(WordProgress));
+    }
+    if (expected != hdr.checksum) return;
+
+    settings_ = hdr.settings;
+    map_.clear();
+    for (auto rec : records) {
+      if (rec.easeFactorX100 < kMinEaseFactorX100) rec.easeFactorX100 = kDefaultEaseFactorX100;
+      if (rec.masteryState > 3) rec.masteryState = 0;
+      rec.status = deriveMasteryStatus(rec.masteryState);
+      map_[rec.idHash] = rec;
+    }
+    dirty_ = false;
     return;
   }
+
+  if (hdr.version == kSaveVersionV1) {
+    std::vector<WordProgressV1> legacy(hdr.recordCount);
+    if (hdr.recordCount > 0 &&
+        std::fread(legacy.data(), sizeof(WordProgressV1), hdr.recordCount, f) != hdr.recordCount) {
+      std::fclose(f);
+      return;
+    }
+    std::fclose(f);
+
+    uint32_t expected = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
+    if (!legacy.empty()) {
+      expected ^= crc32(reinterpret_cast<const uint8_t*>(legacy.data()),
+                        legacy.size() * sizeof(WordProgressV1));
+    }
+    if (expected != hdr.checksum) return;
+
+    settings_ = hdr.settings;
+    map_.clear();
+    for (const auto& old : legacy) {
+      WordProgress wp{};
+      wp.idHash = old.idHash;
+      wp.seenCount = old.seenCount;
+      wp.correctCount = old.correctCount;
+      wp.wrongCount = old.wrongCount;
+      wp.streak = old.streak;
+      wp.masteryState = old.status == MasteryStatus::Mastered ? 2 : (old.status == MasteryStatus::Learning ? 1 : 0);
+      wp.status = deriveMasteryStatus(wp.masteryState);
+      map_[wp.idHash] = wp;
+    }
+    dirty_ = true;
+    return;
+  }
+
   std::fclose(f);
-
-  uint32_t expected = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
-  if (!records.empty()) {
-    expected ^= crc32(reinterpret_cast<const uint8_t*>(records.data()), records.size() * sizeof(WordProgress));
-  }
-  if (expected != hdr.checksum) return;
-
-  settings_ = hdr.settings;
-  map_.clear();
-  for (const auto& rec : records) {
-    map_[rec.idHash] = rec;
-  }
-  dirty_ = false;
 }
 
 bool ProgressService::writeSave(const char* path) const {
@@ -99,12 +299,13 @@ bool ProgressService::writeSave(const char* path) const {
 
   SaveHeader hdr{};
   hdr.magic = kSaveMagic;
-  hdr.version = kSaveVersion;
+  hdr.version = kSaveVersionV2;
   hdr.recordCount = static_cast<uint16_t>(records.size());
   hdr.settings = settings_;
   hdr.checksum = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
   if (!records.empty()) {
-    hdr.checksum ^= crc32(reinterpret_cast<const uint8_t*>(records.data()), records.size() * sizeof(WordProgress));
+    hdr.checksum ^= crc32(reinterpret_cast<const uint8_t*>(records.data()),
+                          records.size() * sizeof(WordProgress));
   }
 
   std::FILE* f = std::fopen(path, "wb");
@@ -125,19 +326,25 @@ WordProgress ProgressService::getWordProgress(uint32_t idHash) const {
   return wp;
 }
 
-void ProgressService::recordResult(uint32_t idHash, bool correct) {
-  WordProgress wp = getWordProgress(idHash);
-  wp.seenCount++;
-  if (correct) {
-    wp.correctCount++;
-    if (wp.streak < 255) wp.streak++;
-  } else {
-    wp.wrongCount++;
-    wp.streak = 0;
-  }
-  wp.status = computeMasteryStatus(wp.seenCount, wp.correctCount, wp.streak);
-  map_[idHash] = wp;
+LearnAttemptOutcome ProgressService::recordLearnAttempt(const LearnAttemptInput& input) {
+  WordProgress existing = getWordProgress(input.idHash);
+  LearnAttemptOutcome outcome = applyLearnAttempt(existing, input);
+  map_[input.idHash] = outcome.next;
   dirty_ = true;
+  return outcome;
+}
+
+void ProgressService::restoreWordProgress(const WordProgress& snapshot) {
+  map_[snapshot.idHash] = snapshot;
+  dirty_ = true;
+}
+
+void ProgressService::clearLeechFlag(uint32_t idHash) {
+  auto it = map_.find(idHash);
+  if (it != map_.end()) {
+    it->second.isLeech = 0;
+    dirty_ = true;
+  }
 }
 
 void ProgressService::resetProgress() {
@@ -145,14 +352,17 @@ void ProgressService::resetProgress() {
   dirty_ = true;
 }
 
-std::vector<const VocabEntry*> ProgressService::filterEntries(const std::vector<VocabEntry>& entries) const {
+std::vector<const VocabEntry*> ProgressService::filterEntries(const std::vector<VocabEntry>& entries,
+                                                              uint32_t nowSec) const {
   std::vector<const VocabEntry*> ptrs;
   ptrs.reserve(entries.size());
   for (const auto& e : entries) ptrs.push_back(&e);
-  return filterEntries(ptrs);
+  return filterEntries(ptrs, nowSec);
 }
 
-std::vector<const VocabEntry*> ProgressService::filterEntries(const std::vector<const VocabEntry*>& entries) const {
+std::vector<const VocabEntry*> ProgressService::filterEntries(const std::vector<const VocabEntry*>& entries,
+                                                              uint32_t nowSec) const {
+  uint32_t now = currentEpochSec(nowSec);
   auto matchesCat = [&](const VocabEntry* e) {
     if (filter_.categoryMask == 0) return true;
     return e->categoryId < 16 && ((filter_.categoryMask & (1u << e->categoryId)) != 0);
@@ -171,6 +381,16 @@ std::vector<const VocabEntry*> ProgressService::filterEntries(const std::vector<
             (filter_.statusFilter == StatusSubFilter::Unmastered && st != MasteryStatus::Mastered)) {
           out.push_back(e);
         }
+      }
+      return out;
+    case FilterScope::Due:
+      for (const VocabEntry* e : entries) {
+        if (matchesCat(e) && isSrsDue(getWordProgress(e->idHash), now)) out.push_back(e);
+      }
+      return out;
+    case FilterScope::Leeches:
+      for (const VocabEntry* e : entries) {
+        if (matchesCat(e) && getWordProgress(e->idHash).isLeech != 0) out.push_back(e);
       }
       return out;
     case FilterScope::NewOnly:
@@ -204,6 +424,62 @@ std::vector<const VocabEntry*> ProgressService::filterEntries(const std::vector<
     default:
       return entries;
   }
+}
+
+std::vector<const VocabEntry*> ProgressService::selectMicroRoundBatch(
+    const std::vector<const VocabEntry*>& pool,
+    FastRng& rng,
+    uint32_t nowSec,
+    const std::unordered_set<uint32_t>& excludeHashes,
+    bool allowLeeches,
+    int batchSize) const {
+  if (pool.empty()) return {};
+  uint32_t now = currentEpochSec(nowSec);
+  size_t limit = static_cast<size_t>(std::max(1, std::min<int>(batchSize, static_cast<int>(pool.size()))));
+
+  std::vector<const VocabEntry*> source;
+  for (const VocabEntry* e : pool) {
+    if (!excludeHashes.count(e->idHash)) source.push_back(e);
+  }
+  if (source.empty()) source = pool;
+
+  std::vector<const VocabEntry*> dueMastered, familiar, known, unseen, leeches, futureMastered;
+  for (const VocabEntry* e : source) {
+    WordProgress wp = getWordProgress(e->idHash);
+    if (wp.isLeech && !allowLeeches) {
+      leeches.push_back(e);
+      continue;
+    }
+    if (wp.masteryState == 0) unseen.push_back(e);
+    else if (wp.masteryState == 1) familiar.push_back(e);
+    else if (wp.masteryState == 2) known.push_back(e);
+    else if (isSrsDue(wp, now)) dueMastered.push_back(e);
+    else futureMastered.push_back(e);
+  }
+
+  std::sort(dueMastered.begin(), dueMastered.end(), [&](const VocabEntry* a, const VocabEntry* b) {
+    return getWordProgress(a->idHash).nextReviewSec < getWordProgress(b->idHash).nextReviewSec;
+  });
+
+  std::vector<const VocabEntry*> batch;
+  std::unordered_set<uint32_t> pickedHashes;
+  auto pushUnique = [&](const VocabEntry* e) {
+    if (batch.size() >= limit) return;
+    if (pickedHashes.insert(e->idHash).second) batch.push_back(e);
+  };
+
+  size_t maxDue = limit >= 5 ? 2 : 1;
+  for (size_t i = 0; i < dueMastered.size() && i < maxDue; ++i) {
+    pushUnique(dueMastered[i]);
+  }
+  for (const VocabEntry* e : rng.shuffled(familiar)) pushUnique(e);
+  for (const VocabEntry* e : rng.shuffled(known)) pushUnique(e);
+  for (const VocabEntry* e : rng.shuffled(unseen)) pushUnique(e);
+  for (size_t i = maxDue; i < dueMastered.size(); ++i) pushUnique(dueMastered[i]);
+  for (const VocabEntry* e : rng.shuffled(leeches)) pushUnique(e);
+  for (const VocabEntry* e : rng.shuffled(futureMastered)) pushUnique(e);
+
+  return rng.shuffled(batch);
 }
 
 std::vector<const VocabEntry*> ProgressService::selectSessionCards(
@@ -247,7 +523,6 @@ std::vector<const VocabEntry*> ProgressService::selectSessionCards(
     return out;
   }
 
-  // Balanced weighted draw
   struct Weighted {
     const VocabEntry* e;
     float key;
@@ -267,29 +542,44 @@ std::vector<const VocabEntry*> ProgressService::selectSessionCards(
   return out;
 }
 
-CategoryStats ProgressService::computeStats(const std::vector<const VocabEntry*>& subset) const {
+CategoryStats ProgressService::computeStats(const std::vector<const VocabEntry*>& subset,
+                                            uint32_t nowSec) const {
+  uint32_t now = currentEpochSec(nowSec);
   CategoryStats st{};
   st.total = static_cast<int>(subset.size());
   for (const VocabEntry* e : subset) {
-    MasteryStatus ms = getWordProgress(e->idHash).status;
-    if (ms == MasteryStatus::Mastered) st.mastered++;
-    else if (ms == MasteryStatus::Learning) st.learning++;
-    else st.fresh++;
+    WordProgress wp = getWordProgress(e->idHash);
+    if (wp.isLeech) st.leeches++;
+    if (wp.masteryState == 3) {
+      if (isFullyMastered(wp)) st.fullyMastered++;
+      else st.learned++;
+      if (isSrsDue(wp, now)) st.due++;
+    } else if (wp.masteryState == 2) {
+      st.known++;
+    } else if (wp.masteryState == 1) {
+      st.familiar++;
+    } else {
+      st.fresh++;
+    }
   }
+  st.mastered = st.fullyMastered + st.learned;
+  st.learning = st.familiar + st.known;
   return st;
 }
 
-CategoryStats ProgressService::computeStatsAll(const std::vector<VocabEntry>& all) const {
+CategoryStats ProgressService::computeStatsAll(const std::vector<VocabEntry>& all,
+                                               uint32_t nowSec) const {
   std::vector<const VocabEntry*> ptrs;
   ptrs.reserve(all.size());
   for (const auto& e : all) ptrs.push_back(&e);
-  return computeStats(ptrs);
+  return computeStats(ptrs, nowSec);
 }
 
 int ProgressService::stillLearningCount(const std::vector<VocabEntry>& all) const {
   int c = 0;
   for (const auto& e : all) {
-    if (getWordProgress(e.idHash).status == MasteryStatus::Learning) c++;
+    uint8_t st = getWordProgress(e.idHash).masteryState;
+    if (st == 1 || st == 2) c++;
   }
   return c;
 }
@@ -301,6 +591,34 @@ int ProgressService::recentlyMissedCount(const std::vector<VocabEntry>& all) con
     if (p.wrongCount > 0 && p.streak == 0) c++;
   }
   return c;
+}
+
+int ProgressService::dueReviewsCount(const std::vector<VocabEntry>& all, uint32_t nowSec) const {
+  uint32_t now = currentEpochSec(nowSec);
+  int c = 0;
+  for (const auto& e : all) {
+    if (isSrsDue(getWordProgress(e.idHash), now)) c++;
+  }
+  return c;
+}
+
+int ProgressService::leechCount(const std::vector<VocabEntry>& all) const {
+  int c = 0;
+  for (const auto& e : all) {
+    if (getWordProgress(e.idHash).isLeech != 0) c++;
+  }
+  return c;
+}
+
+std::vector<const VocabEntry*> ProgressService::leechEntries(const std::vector<VocabEntry>& all) const {
+  std::vector<const VocabEntry*> out;
+  for (const auto& e : all) {
+    if (getWordProgress(e.idHash).isLeech != 0) out.push_back(&e);
+  }
+  std::sort(out.begin(), out.end(), [&](const VocabEntry* a, const VocabEntry* b) {
+    return getWordProgress(a->idHash).lapses > getWordProgress(b->idHash).lapses;
+  });
+  return out;
 }
 
 } // namespace hangu

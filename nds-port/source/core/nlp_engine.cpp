@@ -274,21 +274,52 @@ std::vector<const VocabEntry*> pickSmartDistractors(
     const std::vector<VocabEntry>& pool,
     int count,
     const std::function<std::string(const VocabEntry&)>& labelSelector,
-    FastRng& rng) {
+    FastRng& rng,
+    const uint32_t* confusedIds,
+    size_t confusedCount) {
+  std::string targetLbl = toLowerAscii(labelSelector(target));
+  int targetLen = static_cast<int>(utf8ToCodepoints(targetLbl).size());
   std::unordered_set<std::string> used;
-  used.insert(toLowerAscii(labelSelector(target)));
+  used.insert(targetLbl);
+
+  std::unordered_set<uint32_t> confusedSet;
+  std::vector<const VocabEntry*> confusedPool;
+  if (confusedIds && confusedCount > 0) {
+    for (size_t i = 0; i < confusedCount; ++i) {
+      if (confusedIds[i] == 0 || confusedIds[i] == target.idHash) continue;
+      if (confusedSet.insert(confusedIds[i]).second) {
+        for (const auto& e : pool) {
+          if (e.idHash == confusedIds[i] && e.index != target.index) {
+            confusedPool.push_back(&e);
+            break;
+          }
+        }
+      }
+    }
+  }
 
   std::vector<const VocabEntry*> sameSub, sameCat, rest;
   for (const auto& e : pool) {
-    if (e.index == target.index) continue;
+    if (e.index == target.index || confusedSet.count(e.idHash)) continue;
     if (e.subcategoryId == target.subcategoryId) sameSub.push_back(&e);
     else if (e.categoryId == target.categoryId) sameCat.push_back(&e);
     else rest.push_back(&e);
   }
 
-  sameSub = rng.shuffled(sameSub);
-  sameCat = rng.shuffled(sameCat);
-  rest = rng.shuffled(rest);
+  auto sortBySimilarLen = [&](std::vector<const VocabEntry*>& list) {
+    list = rng.shuffled(list);
+    std::stable_sort(list.begin(), list.end(), [&](const VocabEntry* a, const VocabEntry* b) {
+      int lenA = static_cast<int>(utf8ToCodepoints(labelSelector(*a)).size());
+      int lenB = static_cast<int>(utf8ToCodepoints(labelSelector(*b)).size());
+      int diffA = std::abs(lenA - targetLen) / 2;
+      int diffB = std::abs(lenB - targetLen) / 2;
+      return diffA < diffB;
+    });
+  };
+
+  sortBySimilarLen(sameSub);
+  sortBySimilarLen(sameCat);
+  sortBySimilarLen(rest);
 
   std::vector<const VocabEntry*> picked;
   auto tryAdd = [&](const std::vector<const VocabEntry*>& list) {
@@ -300,6 +331,7 @@ std::vector<const VocabEntry*> pickSmartDistractors(
       picked.push_back(cand);
     }
   };
+  tryAdd(confusedPool);
   tryAdd(sameSub);
   tryAdd(sameCat);
   tryAdd(rest);

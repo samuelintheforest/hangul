@@ -269,7 +269,7 @@ private:
   void recordOutcome(AppContext& ctx, const ConjQ& q, bool ok) {
     answered_ = true;
     lastCorrect_ = ok;
-    ctx.progress.recordResult(q.entry->idHash, ok);
+    // Practice-only mode: does not alter mastery or SRS progression
     if (ok) {
       correct_++;
       streak_++;

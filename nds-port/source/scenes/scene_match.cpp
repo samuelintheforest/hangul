@@ -1,64 +1,156 @@
 #include "scenes/all_scenes.hpp"
 #include <algorithm>
+#include <cstdio>
+#include <ctime>
+#include <unordered_set>
 
 namespace hangu {
 
 namespace {
 
-enum class MatchDir : uint8_t { KrEn = 0, EnKr = 1, Mixed = 2 };
-
-struct MatchQ {
+struct LearnCard {
+  uint32_t uid = 0;
   const VocabEntry* target = nullptr;
-  bool krToEn = true;
+  PromptType promptType = PromptType::Pick;
+  uint8_t stateAtBuild = 0;
+  bool blindRecall = false;
   std::vector<const VocabEntry*> options;
 };
+
+struct BatchTracker {
+  const VocabEntry* entry = nullptr;
+  uint8_t initialState = 0;
+  uint8_t currentState = 0;
+  bool advanced = false;
+  bool pausedAsLeech = false;
+};
+
+const char* shortStateName(uint8_t st) {
+  switch (st) {
+    case 0: return "New";
+    case 1: return "Fam";
+    case 2: return "Knw";
+    default: return "Lrn";
+  }
+}
+
+std::string stripParens(const std::string& s) {
+  std::string out;
+  bool inParen = false;
+  for (char c : s) {
+    if (c == '(') inParen = true;
+    else if (c == ')') inParen = false;
+    else if (!inParen) out.push_back(c);
+  }
+  return normalizeKoreanAnswer(out);
+}
 
 class MatchScene final : public Scene {
 public:
   void onEnter(AppContext& ctx) override {
     ctx.use3DOnTop = false;
-    startRound(ctx, {});
+    startNewSession(ctx, {});
   }
 
   void update(AppContext& ctx, const InputState& in) override {
     if (showSummary_) {
       int act = updateAndDrawSessionSummaryBottom(*ctx.botCanvas, summary_, in, true, ctx.palette());
-      if (act == 1) startRound(ctx, {});
-      else if (act == 2) startRound(ctx, summary_.missedIndices);
+      if (act == 1) startNewSession(ctx, {});
+      else if (act == 2) startNewSession(ctx, summary_.missedIndices);
       else if (act == 3) ctx.navigateTo(SceneId::Dashboard);
       return;
     }
 
-    if (questions_.empty()) return;
-    const MatchQ& q = questions_[curIdx_];
+    // SELECT = Back to Dashboard
+    if (in.keysDown & (1u << 2)) {
+      ctx.persistIfDirty();
+      ctx.navigateTo(SceneId::Dashboard);
+      return;
+    }
 
-    // Quick keyboard shortcuts: SELECT = Back, X = Audio, A = Continue when answered
-    if (in.keysDown & (1u << 2)) { ctx.navigateTo(SceneId::Dashboard); return; }
-    if (in.keysDown & (1u << 10)) { speakCurrent(ctx, q, answered_); }
-    if (answered_ && (in.keysDown & (1u << 0))) { nextQuestion(ctx); return; }
+    if (showRoundComplete_) {
+      if (in.keysDown & (1u << 0)) { // A = Next micro-round
+        startNextMicroRound(ctx);
+        return;
+      }
+      if (in.keysDown & (1u << 1)) { // B = Finish session
+        finishSession(ctx);
+        return;
+      }
+      if (in.touchDown) {
+        if (Rect{16, 62, 224, 42}.contains(in.touchX, in.touchY)) {
+          startNextMicroRound(ctx);
+          return;
+        }
+        if (Rect{16, 114, 224, 34}.contains(in.touchX, in.touchY)) {
+          finishSession(ctx);
+          return;
+        }
+        if (Rect{4, 4, 28, 20}.contains(in.touchX, in.touchY)) {
+          ctx.persistIfDirty();
+          ctx.navigateTo(SceneId::Dashboard);
+          return;
+        }
+      }
+      return;
+    }
+
+    if (queue_.empty()) return;
+    const LearnCard& card = queue_[curIdx_];
+
+    if (!answered_) {
+      questionFrames_++;
+    }
+
+    // X = Audio, A = Continue when answered (if copy gate satisfied)
+    if (in.keysDown & (1u << 10)) {
+      speakCurrent(ctx, card, answered_);
+    }
+    if (answered_ && !needsCopyToContinue_ && (in.keysDown & (1u << 0))) {
+      nextCard(ctx);
+      return;
+    }
 
     if (in.touchDown) {
       int x = in.touchX, y = in.touchY;
-      // Top control strip on bottom screen (y=4..24)
-      if (Rect{4, 4, 28, 20}.contains(x, y)) { ctx.navigateTo(SceneId::Dashboard); return; }
-      if (Rect{36, 4, 38, 20}.contains(x, y)) { setDirection(ctx, MatchDir::KrEn); return; }
-      if (Rect{76, 4, 38, 20}.contains(x, y)) { setDirection(ctx, MatchDir::EnKr); return; }
-      if (Rect{116, 4, 34, 20}.contains(x, y)) { setDirection(ctx, MatchDir::Mixed); return; }
-      if (Rect{154, 4, 44, 20}.contains(x, y)) { setWriteMode(ctx, false); return; }
-      if (Rect{200, 4, 30, 20}.contains(x, y)) { setWriteMode(ctx, true); return; }
-      if (Rect{232, 4, 20, 20}.contains(x, y)) { speakCurrent(ctx, q, answered_); return; }
+      // Top control bar
+      if (Rect{4, 4, 28, 20}.contains(x, y)) {
+        ctx.persistIfDirty();
+        ctx.navigateTo(SceneId::Dashboard);
+        return;
+      }
+      if (Rect{232, 4, 20, 20}.contains(x, y)) {
+        speakCurrent(ctx, card, answered_);
+        return;
+      }
 
       if (answered_) {
-        if (Rect{16, 152, 224, 32}.contains(x, y)) {
-          nextQuestion(ctx);
-          return;
+        if (needsCopyToContinue_) {
+          // Override: I was right button
+          if (Rect{156, 28, 96, 22}.contains(x, y)) {
+            overrideWriteAsCorrect(ctx);
+            return;
+          }
+        } else {
+          if (card.promptType == PromptType::Write && !lastCorrect_ && !overriddenCorrect_ &&
+              Rect{16, 122, 110, 22}.contains(x, y)) {
+            overrideWriteAsCorrect(ctx);
+            return;
+          }
+          if (Rect{16, 152, 224, 32}.contains(x, y)) {
+            nextCard(ctx);
+            return;
+          }
         }
-      } else if (!writeMode_) {
-        for (size_t i = 0; i < q.options.size() && i < 4; ++i) {
-          Rect r{static_cast<int16_t>(6 + (i % 2) * 124), static_cast<int16_t>(36 + (i / 2) * 54), 120, 48};
+      } else if (card.promptType == PromptType::Pick) {
+        for (size_t i = 0; i < card.options.size() && i < 4; ++i) {
+          Rect r{static_cast<int16_t>(6 + (i % 2) * 124),
+                 static_cast<int16_t>(36 + (i / 2) * 54), 120, 48};
           if (r.contains(x, y)) {
             selectedIdx_ = static_cast<int>(i);
-            recordOutcome(ctx, q, q.options[i]->index == q.target->index);
+            bool ok = (card.options[i]->index == card.target->index);
+            uint32_t confused = ok ? 0u : card.options[i]->idHash;
+            applyOutcome(ctx, card, ok, false, confused);
             return;
           }
         }
@@ -70,10 +162,31 @@ public:
       }
     }
 
-    if (writeMode_ && !answered_) {
-      auto res = ime_.update(in, 66, false);
+    if (answered_ && needsCopyToContinue_) {
+      auto res = copyIme_.update(in, 56, false, false, false);
       if (res.submitted) {
-        recordOutcome(ctx, q, res.correct);
+        if (res.correct) {
+          // Strictly visual/motor encoding — awards NO mastery points!
+          needsCopyToContinue_ = false;
+          copyError_ = false;
+        } else {
+          copyError_ = true;
+        }
+      }
+      return;
+    }
+
+    if (!answered_ && card.promptType == PromptType::Write) {
+      WordProgress wp = ctx.progress.getWordProgress(card.target->idHash);
+      bool allowHint = (!card.blindRecall || wp.isLeech != 0);
+      auto res = ime_.update(in, 66, false, allowHint, true);
+      if (res.submitted) {
+        applyOutcome(ctx, card, res.correct, res.typoWarning, 0u);
+        if (!res.correct) {
+          needsCopyToContinue_ = true;
+          copyError_ = false;
+          syncCopyIme(ctx, card.target);
+        }
       }
     }
   }
@@ -84,54 +197,134 @@ public:
       drawSessionSummaryTop(top, summary_, ctx.vocab, ctx.progress, pal);
       return;
     }
+
     top.clear(pal.canvas);
-    top.drawStudyHeader("Quick Match & Write", curIdx_, static_cast<int>(questions_.size()), correct_, streak_, pal);
-    if (questions_.empty()) return;
 
-    const MatchQ& q = questions_[curIdx_];
+    if (showRoundComplete_) {
+      top.fillRect(0, 0, kScreenW, 22, pal.surface);
+      top.drawHLine(0, 21, kScreenW, pal.border);
+      char hdr[48];
+      std::snprintf(hdr, sizeof(hdr), "Micro-Round %d Complete!", roundNumber_);
+      top.drawText(8, 5, hdr, pal.teal, FontSize::Small12);
+      std::snprintf(hdr, sizeof(hdr), "%d/%d Adv", roundAdvancedCount(), static_cast<int>(trackers_.size()));
+      top.drawText(190, 5, hdr, pal.emerald, FontSize::Small12);
+
+      int y = 28;
+      for (size_t i = 0; i < trackers_.size() && i < 7; ++i) {
+        const auto& tr = trackers_[i];
+        WordProgress wp = ctx.progress.getWordProgress(tr.entry->idHash);
+        top.drawCard(Rect{6, static_cast<int16_t>(y), 244, 21}, pal.surface, pal.border);
+        top.drawText(10, y + 4, ctx.progress.preferredKorean(*tr.entry), pal.text, FontSize::Small12);
+        top.drawText(92, y + 4, tr.entry->english.substr(0, 14), pal.textMuted, FontSize::Small12);
+        char stBuf[32];
+        if (tr.pausedAsLeech) {
+          std::snprintf(stBuf, sizeof(stBuf), "Leech!");
+          top.drawText(196, y + 4, stBuf, pal.red, FontSize::Small12);
+        } else {
+          std::snprintf(stBuf, sizeof(stBuf), "%s→%s", shortStateName(tr.initialState),
+                        shortStateName(wp.masteryState));
+          top.drawText(186, y + 4, stBuf, wp.masteryState >= 3 ? pal.emerald : pal.teal, FontSize::Small12);
+        }
+        y += 23;
+      }
+      return;
+    }
+
+    char titleBuf[32];
+    std::snprintf(titleBuf, sizeof(titleBuf), "Learn R%d", roundNumber_);
+    top.drawStudyHeader(titleBuf, curIdx_, static_cast<int>(queue_.size()), correct_, streak_, pal);
+    if (queue_.empty()) return;
+
+    const LearnCard& card = queue_[curIdx_];
     const auto& s = ctx.progress.settings();
-    WordProgress wp = ctx.progress.getWordProgress(q.target->idHash);
+    WordProgress wp = ctx.progress.getWordProgress(card.target->idHash);
 
-    // Category + Mastery badge
-    top.drawText(8, 25, q.target->category + " · " + getStatusLabel(wp.status), pal.textMuted, FontSize::Small12);
+    // Sub-header: Category · Mastery State + 4-step gate pips
+    std::string meta = card.target->category.substr(0, 12) + " · " + getMasteryStateLabel(wp);
+    if (wp.isLeech) meta += " [!]";
+    top.drawText(8, 25, meta, wp.isLeech ? pal.red : pal.textMuted, FontSize::Small12);
+
+    for (int step = 0; step < 4; ++step) {
+      bool filled = (wp.masteryState >= step && (step > 0 || wp.seenCount > 0));
+      uint16_t col = filled ? (step == 3 ? pal.emerald : pal.teal) : pal.surfaceAlt;
+      top.fillRect(198 + step * 13, 28, 10, 6, col);
+    }
 
     // Prompt Card
-    Rect card{6, 40, 244, 72};
-    top.drawCard(card, pal.surface, pal.border);
+    Rect pcard{6, 40, 244, 72};
+    top.drawCard(pcard, pal.surface, pal.border);
 
-    bool showKoreanFront = (!writeMode_ && q.krToEn);
-    if (showKoreanFront) {
-      std::string mainKo = ctx.progress.preferredKorean(*q.target);
+    if (card.promptType == PromptType::Pick) {
+      std::string mainKo = ctx.progress.preferredKorean(*card.target);
       top.drawTextCentered(Rect{10, 46, 236, 24}, mainKo, pal.text, FontSize::Large16);
-      if (s.showRomanization && !q.target->romanization.empty()) {
-        top.drawTextCentered(Rect{10, 72, 236, 14}, "[" + q.target->romanization + "]", pal.textMuted);
+      if (s.showRomanization && !card.target->romanization.empty()) {
+        top.drawTextCentered(Rect{10, 72, 236, 14}, "[" + card.target->romanization + "]", pal.textMuted);
       }
-      if (!q.target->presentPolite.empty() && !q.target->pastPolite.empty()) {
+      if (wp.isLeech && !answered_) {
+        std::string clue = "Clue: starts '" + card.target->english.substr(0, 1) + "'";
+        top.drawTextCentered(Rect{10, 90, 236, 14}, clue, pal.amber, FontSize::Small12);
+      } else if (!card.target->presentPolite.empty() && !card.target->pastPolite.empty()) {
         std::string sub = (s.verbDisplayForm == VerbDisplayForm::Basic)
-                              ? ("Pres: " + q.target->presentPolite)
-                              : ("Basic: " + q.target->korean);
+                              ? ("Pres: " + card.target->presentPolite)
+                              : ("Basic: " + card.target->korean);
         top.drawTextCentered(Rect{10, 88, 236, 16}, sub, pal.teal);
       }
     } else {
-      top.drawTextWrapped(14, 52, 228, 3, q.target->english, pal.text, FontSize::Large16);
+      const char* modeLbl = card.stateAtBuild == 3
+                                ? "SRS REVIEW (Write Korean)"
+                                : (card.blindRecall ? "BLIND RECALL (No Hints)" : "WRITE KOREAN");
+      top.drawText(14, 44, modeLbl, card.stateAtBuild == 3 ? pal.emerald : pal.amber, FontSize::Small12);
+      top.drawTextWrapped(14, 60, 228, 2, card.target->english, pal.text, FontSize::Large16);
+      if (wp.isLeech && !answered_) {
+        std::string clue = "Clue: [" + card.target->romanization + "]";
+        top.drawText(14, 96, clue, pal.amber, FontSize::Small12);
+      }
     }
 
-    // Hint or Feedback card
+    // Feedback or Hint Area
     if (answered_) {
       Rect fb{6, 118, 244, 68};
-      top.drawCard(fb, lastCorrect_ ? pal.emeraldBg : pal.redBg, lastCorrect_ ? pal.emerald : pal.red);
-      std::string head = lastCorrect_ ? "Correct!" : ("Answer: " + ctx.progress.preferredKorean(*q.target));
-      top.drawText(12, 122, head, lastCorrect_ ? pal.emerald : pal.red, FontSize::Small12);
-      if (!q.target->exampleKo.empty()) {
-        top.drawTextWrapped(12, 138, 232, 2, q.target->exampleKo, pal.text, FontSize::Small12);
-        top.drawTextWrapped(12, 166, 232, 1, q.target->exampleEn, pal.textMuted, FontSize::Small12);
+      bool okVis = lastCorrect_ || overriddenCorrect_;
+      top.drawCard(fb, okVis ? pal.emeraldBg : pal.redBg, okVis ? pal.emerald : pal.red);
+
+      std::string head;
+      if (overriddenCorrect_) head = "Overridden: OK";
+      else if (lastTypoWarning_ && okVis) head = "Close! Watch spelling";
+      else if (okVis) head = "Correct!";
+      else head = "Ans: " + ctx.progress.preferredKorean(*card.target);
+
+      top.drawText(12, 122, head, okVis ? pal.emerald : pal.red, FontSize::Small12);
+
+      // Transition summary on top-right of feedback box
+      char transBuf[32];
+      if (lastOutcome_.next.masteryState == 3 && lastOutcome_.next.intervalDays > 0) {
+        std::snprintf(transBuf, sizeof(transBuf), "SRS: %dd", lastOutcome_.next.intervalDays);
+      } else if (lastOutcome_.newlyFlaggedLeech) {
+        std::snprintf(transBuf, sizeof(transBuf), "Trouble!");
+      } else {
+        std::snprintf(transBuf, sizeof(transBuf), "%s→%s",
+                      shortStateName(lastOutcome_.previous.masteryState),
+                      shortStateName(lastOutcome_.next.masteryState));
+      }
+      top.drawText(186, 122, transBuf, pal.text, FontSize::Small12);
+
+      if (needsCopyToContinue_) {
+        std::string targetStr = ctx.progress.preferredSpeechText(*card.target);
+        top.drawText(12, 140, "Copy below to continue:", pal.amber, FontSize::Small12);
+        top.drawText(12, 156, targetStr, pal.text, FontSize::Large16);
+        if (copyError_) {
+          top.drawText(145, 160, "Try again!", pal.red, FontSize::Small12);
+        }
+      } else if (!card.target->exampleKo.empty()) {
+        top.drawTextWrapped(12, 138, 232, 2, card.target->exampleKo, pal.text, FontSize::Small12);
+        top.drawTextWrapped(12, 166, 232, 1, card.target->exampleEn, pal.textMuted, FontSize::Small12);
       }
     } else if (showHint_) {
       Rect hb{6, 118, 244, 28};
       top.drawCard(hb, pal.amberBg, pal.amber);
-      std::string hint = showKoreanFront
-                             ? ("Starts with: " + q.target->english.substr(0, 1))
-                             : ("Rom: [" + q.target->romanization + "]");
+      std::string hint = (card.promptType == PromptType::Pick)
+                             ? ("Starts with: " + card.target->english.substr(0, 1))
+                             : ("Rom: [" + card.target->romanization + "]");
       top.drawText(12, 125, hint, pal.amber);
     }
   }
@@ -139,7 +332,6 @@ public:
   void renderBottom(AppContext& ctx, Canvas2D& bot) override {
     auto pal = ctx.palette();
     if (showSummary_) {
-      // Drawn via updateAndDrawSessionSummaryBottom? Draw cleanly here too
       InputState dummy{};
       updateAndDrawSessionSummaryBottom(bot, summary_, dummy, true, pal);
       return;
@@ -147,189 +339,363 @@ public:
 
     bot.clear(pal.canvas);
     bot.drawButton(Rect{4, 4, 28, 20}, "←", pal.surface, pal.border, pal.text);
-    bot.drawButton(Rect{36, 4, 38, 20}, "K→E", dir_ == MatchDir::KrEn ? pal.teal : pal.surface, pal.border, dir_ == MatchDir::KrEn ? pal.white : pal.text);
-    bot.drawButton(Rect{76, 4, 38, 20}, "E→K", dir_ == MatchDir::EnKr ? pal.teal : pal.surface, pal.border, dir_ == MatchDir::EnKr ? pal.white : pal.text);
-    bot.drawButton(Rect{116, 4, 34, 20}, "Mix", dir_ == MatchDir::Mixed ? pal.teal : pal.surface, pal.border, dir_ == MatchDir::Mixed ? pal.white : pal.text);
-    bot.drawButton(Rect{154, 4, 44, 20}, "4-Opt", !writeMode_ ? pal.amber : pal.surface, pal.border, !writeMode_ ? pal.darkInk : pal.text);
-    bot.drawButton(Rect{200, 4, 30, 20}, "Wrt", writeMode_ ? pal.amber : pal.surface, pal.border, writeMode_ ? pal.darkInk : pal.text);
+
+    if (showRoundComplete_) {
+      bot.drawTextCentered(Rect{36, 6, 212, 16}, "Micro-Round Checkpoint", pal.teal, FontSize::Small12);
+      bot.drawButton(Rect{16, 62, 224, 42}, "Next Micro-Round (A) →", pal.teal, pal.teal, pal.white);
+      bot.drawButton(Rect{16, 114, 224, 34}, "Finish & Summary (B)", pal.surface, pal.border, pal.text);
+      return;
+    }
+
+    if (queue_.empty()) return;
+    const LearnCard& card = queue_[curIdx_];
+
+    const char* modeTag = card.promptType == PromptType::Pick
+                              ? "PICK · KR→EN"
+                              : (card.stateAtBuild == 3
+                                     ? "SRS · WRITE"
+                                     : (card.blindRecall ? "BLIND · WRITE" : "WRITE · EN→KR"));
+    uint16_t tagBg = card.promptType == PromptType::Pick
+                         ? pal.teal
+                         : (card.stateAtBuild == 3 ? pal.emerald : pal.amber);
+    uint16_t tagFg = card.promptType == PromptType::Pick || card.stateAtBuild == 3 ? pal.white : pal.darkInk;
+    bot.drawButton(Rect{36, 4, 116, 20}, modeTag, tagBg, tagBg, tagFg);
+
+    char bBuf[32];
+    std::snprintf(bBuf, sizeof(bBuf), "Batch %d/%d", roundAdvancedCount(), static_cast<int>(trackers_.size()));
+    bot.drawText(158, 8, bBuf, pal.textMuted, FontSize::Small12);
     bot.drawButton(Rect{232, 4, 20, 20}, "♪", pal.tealBg, pal.teal, pal.teal);
 
-    if (questions_.empty()) return;
-    const MatchQ& q = questions_[curIdx_];
-
     if (answered_) {
-      bot.drawCard(Rect{16, 42, 224, 90}, pal.surface, pal.border);
-      bot.drawTextCentered(Rect{16, 52, 224, 20}, ctx.progress.preferredKorean(*q.target), pal.teal, FontSize::Large16);
-      bot.drawTextCentered(Rect{16, 78, 224, 18}, q.target->english, pal.text, FontSize::Small12);
-      if (!q.target->presentPolite.empty()) {
-        bot.drawTextCentered(Rect{16, 102, 224, 16},
-                             q.target->presentPolite + " / " + q.target->pastPolite, pal.textMuted);
+      if (needsCopyToContinue_) {
+        std::string lbl = "Copy: " + ctx.progress.preferredSpeechText(*card.target);
+        bot.drawText(6, 33, lbl, pal.amber, FontSize::Small12);
+        bot.drawButton(Rect{156, 28, 96, 22}, "I was right", pal.surface, pal.amber, pal.amber);
+        copyIme_.draw(bot, pal, 56, false, false, "Copy");
+        return;
       }
+
+      bot.drawCard(Rect{16, 36, 224, 80}, pal.surface, pal.border);
+      bot.drawTextCentered(Rect{16, 44, 224, 20}, ctx.progress.preferredKorean(*card.target), pal.teal, FontSize::Large16);
+      bot.drawTextCentered(Rect{16, 70, 224, 18}, card.target->english, pal.text, FontSize::Small12);
+      if (!card.target->presentPolite.empty()) {
+        bot.drawTextCentered(Rect{16, 92, 224, 16},
+                             card.target->presentPolite + " / " + card.target->pastPolite, pal.textMuted);
+      }
+
+      if (card.promptType == PromptType::Write && !lastCorrect_ && !overriddenCorrect_) {
+        bot.drawButton(Rect{16, 122, 110, 22}, "I was right", pal.surface, pal.amber, pal.amber);
+      }
+
       bot.drawButton(Rect{16, 152, 224, 32},
-                     curIdx_ + 1 >= static_cast<int>(questions_.size()) ? "See Results (A)" : "Continue (A)",
+                     curIdx_ + 1 >= static_cast<int>(queue_.size()) ? "Finish Round (A)" : "Continue (A)",
                      pal.teal, pal.teal, pal.white);
       return;
     }
 
-    if (!writeMode_) {
-      for (size_t i = 0; i < q.options.size() && i < 4; ++i) {
-        Rect r{static_cast<int16_t>(6 + (i % 2) * 124), static_cast<int16_t>(36 + (i / 2) * 54), 120, 48};
+    if (card.promptType == PromptType::Pick) {
+      for (size_t i = 0; i < card.options.size() && i < 4; ++i) {
+        Rect r{static_cast<int16_t>(6 + (i % 2) * 124),
+               static_cast<int16_t>(36 + (i / 2) * 54), 120, 48};
         bot.drawCard(r, pal.surface, pal.border);
-        std::string txt = q.krToEn ? q.options[i]->english : ctx.progress.preferredKorean(*q.options[i]);
-        bot.drawTextWrapped(r.x + 6, r.y + 8, r.w - 12, 3, txt, pal.text,
-                            q.krToEn ? FontSize::Small12 : FontSize::Large16);
+        bot.drawTextWrapped(r.x + 6, r.y + 8, r.w - 12, 3, card.options[i]->english, pal.text, FontSize::Small12);
       }
       bot.drawButton(Rect{6, 154, 80, 26}, "Hint", pal.amberBg, pal.amber, pal.amber);
     } else {
-      bot.drawText(6, 36, "Write Korean (dict or polite):", pal.textMuted);
-      ime_.draw(bot, pal, 66, false);
+      WordProgress wp = ctx.progress.getWordProgress(card.target->idHash);
+      bool allowHint = (!card.blindRecall || wp.isLeech != 0);
+      bot.drawText(6, 38,
+                   allowHint ? "Write Korean (dict or polite):" : "Blind Recall (write from memory):",
+                   pal.textMuted);
+      ime_.draw(bot, pal, 66, false, allowHint, "Check");
     }
   }
 
 private:
-  MatchDir dir_ = MatchDir::KrEn;
-  bool writeMode_ = false;
-  std::vector<MatchQ> questions_;
+  int roundNumber_ = 1;
+  std::vector<LearnCard> queue_;
+  std::vector<BatchTracker> trackers_;
+  std::vector<uint16_t> sessionOnlyIndices_;
+  std::unordered_set<uint32_t> previousBatchHashes_;
+
   int curIdx_ = 0;
   int selectedIdx_ = -1;
   bool answered_ = false;
   bool lastCorrect_ = false;
+  bool lastTypoWarning_ = false;
+  bool overriddenCorrect_ = false;
+  bool needsCopyToContinue_ = false;
+  bool copyError_ = false;
   bool showHint_ = false;
+  bool showRoundComplete_ = false;
+
+  uint32_t nextUid_ = 1;
+  uint32_t questionFrames_ = 0;
+  uint32_t lastResponseMs_ = 0;
+  uint32_t lastReinjectedUid_ = 0;
+  LearnAttemptOutcome lastOutcome_{};
+
   int correct_ = 0;
   int wrong_ = 0;
+  int totalAnswered_ = 0;
   int streak_ = 0;
   int bestStreak_ = 0;
   std::vector<uint16_t> missed_;
   bool showSummary_ = false;
   SessionSummary summary_{};
   HangulImeWidget ime_;
+  HangulImeWidget copyIme_;
 
-  MatchQ buildQuestion(AppContext& ctx, const VocabEntry* target, int idx, MatchDir d) {
-    bool krToEn = (d == MatchDir::Mixed) ? ((idx % 2) == 0) : (d == MatchDir::KrEn);
-    auto dist = pickSmartDistractors(
-        *target, ctx.vocab.entries(), 3,
-        [&](const VocabEntry& e) { return krToEn ? e.english : ctx.progress.preferredKorean(e); },
-        ctx.rng);
-    std::vector<const VocabEntry*> opts = {target};
-    opts.insert(opts.end(), dist.begin(), dist.end());
-    return MatchQ{target, krToEn, ctx.rng.shuffled(opts)};
+  int roundAdvancedCount() const {
+    int c = 0;
+    for (const auto& t : trackers_) {
+      if (t.advanced) c++;
+    }
+    return c;
+  }
+
+  std::vector<std::string> acceptedVariants(const VocabEntry* t) const {
+    std::vector<std::string> vars = {
+        t->korean, t->baseKorean, stripParens(t->baseKorean.empty() ? t->korean : t->baseKorean),
+        t->presentPolite, t->pastPolite};
+    return vars;
+  }
+
+  LearnCard buildCard(AppContext& ctx, const VocabEntry* target) {
+    WordProgress wp = ctx.progress.getWordProgress(target->idHash);
+    PromptType pt = (wp.masteryState == 0) ? PromptType::Pick : PromptType::Write;
+    bool blind = (wp.masteryState >= 2);
+    std::vector<const VocabEntry*> opts;
+    if (pt == PromptType::Pick) {
+      auto dist = pickSmartDistractors(
+          *target, ctx.vocab.entries(), 3,
+          [](const VocabEntry& e) { return e.english; },
+          ctx.rng, wp.confusedIds, 4);
+      opts.push_back(target);
+      opts.insert(opts.end(), dist.begin(), dist.end());
+      opts = ctx.rng.shuffled(opts);
+    }
+    return LearnCard{nextUid_++, target, pt, wp.masteryState, blind, std::move(opts)};
   }
 
   void syncImeForCurrent(AppContext& ctx) {
     ime_.reset();
-    if (curIdx_ < static_cast<int>(questions_.size())) {
-      const VocabEntry* t = questions_[curIdx_].target;
-      std::vector<std::string> vars = {t->korean, t->baseKorean, t->presentPolite, t->pastPolite};
-      ime_.setExpected(ctx.progress.preferredSpeechText(*t), vars);
+    if (curIdx_ < static_cast<int>(queue_.size())) {
+      const VocabEntry* t = queue_[curIdx_].target;
+      ime_.setExpected(ctx.progress.preferredSpeechText(*t), acceptedVariants(t));
     }
   }
 
-  void setDirection(AppContext& ctx, MatchDir d) {
-    if (d == dir_) return;
-    dir_ = d;
-    // Preserve exact card deck order and currentIndex!
-    int startFrom = answered_ ? (curIdx_ + 1) : curIdx_;
-    for (int i = startFrom; i < static_cast<int>(questions_.size()); ++i) {
-      questions_[i] = buildQuestion(ctx, questions_[i].target, i, dir_);
-    }
-    if (!answered_) showHint_ = false;
+  void syncCopyIme(AppContext& ctx, const VocabEntry* t) {
+    copyIme_.reset();
+    copyIme_.setExpected(ctx.progress.preferredSpeechText(*t), acceptedVariants(t));
   }
 
-  void setWriteMode(AppContext& ctx, bool w) {
-    if (w == writeMode_) return;
-    writeMode_ = w;
-    if (answered_) {
-      nextQuestion(ctx);
-      return;
-    }
-    showHint_ = false;
-    syncImeForCurrent(ctx);
+  void startNewSession(AppContext& ctx, const std::vector<uint16_t>& onlyIndices) {
+    sessionOnlyIndices_ = onlyIndices;
+    roundNumber_ = 1;
+    correct_ = 0;
+    wrong_ = 0;
+    totalAnswered_ = 0;
+    streak_ = 0;
+    bestStreak_ = 0;
+    missed_.clear();
+    previousBatchHashes_.clear();
+    showSummary_ = false;
+    startMicroRound(ctx);
   }
 
-  void startRound(AppContext& ctx, const std::vector<uint16_t>& onlyIndices) {
+  void startNextMicroRound(AppContext& ctx) {
+    roundNumber_++;
+    startMicroRound(ctx);
+  }
+
+  void finishSession(AppContext& ctx) {
+    ctx.persistIfDirty();
+    showRoundComplete_ = false;
+    summary_ = SessionSummary{"Learn Mode (Pick & Write)", totalAnswered_, correct_, wrong_, bestStreak_, missed_};
+    showSummary_ = true;
+  }
+
+  void startMicroRound(AppContext& ctx) {
+    uint32_t nowSec = static_cast<uint32_t>(std::time(nullptr));
     std::vector<const VocabEntry*> pool;
-    if (!onlyIndices.empty()) {
-      for (uint16_t idx : onlyIndices) {
+    if (!sessionOnlyIndices_.empty()) {
+      for (uint16_t idx : sessionOnlyIndices_) {
         if (const VocabEntry* e = ctx.vocab.findByIndex(idx)) pool.push_back(e);
       }
     } else {
-      pool = ctx.progress.filterEntries(ctx.vocab.entries());
+      pool = ctx.progress.filterEntries(ctx.vocab.entries(), nowSec);
       if (pool.empty()) {
         for (const auto& e : ctx.vocab.entries()) pool.push_back(&e);
       }
     }
 
-    auto chosen = onlyIndices.empty()
-                      ? ctx.progress.selectSessionCards(pool, ctx.rng)
-                      : ctx.rng.shuffled(pool);
+    bool allowLeeches = (ctx.progress.filter().scope == FilterScope::Leeches) || !sessionOnlyIndices_.empty();
+    int batchSize = std::min<int>(kMicroRoundBatchSize, static_cast<int>(pool.size()));
+    std::unordered_set<uint32_t> excl =
+        static_cast<int>(pool.size()) > batchSize ? previousBatchHashes_ : std::unordered_set<uint32_t>{};
 
-    questions_.clear();
-    for (size_t i = 0; i < chosen.size(); ++i) {
-      questions_.push_back(buildQuestion(ctx, chosen[i], static_cast<int>(i), dir_));
+    auto batch = ctx.progress.selectMicroRoundBatch(pool, ctx.rng, nowSec, excl, allowLeeches, batchSize);
+    previousBatchHashes_.clear();
+    trackers_.clear();
+    queue_.clear();
+
+    for (const VocabEntry* e : batch) {
+      previousBatchHashes_.insert(e->idHash);
+      uint8_t st = ctx.progress.getWordProgress(e->idHash).masteryState;
+      trackers_.push_back(BatchTracker{e, st, st, false, false});
+      queue_.push_back(buildCard(ctx, e));
     }
 
     curIdx_ = 0;
+    showRoundComplete_ = false;
+    resetCardState(ctx);
+  }
+
+  void resetCardState(AppContext& ctx) {
     selectedIdx_ = -1;
     answered_ = false;
+    lastCorrect_ = false;
+    lastTypoWarning_ = false;
+    overriddenCorrect_ = false;
+    needsCopyToContinue_ = false;
+    copyError_ = false;
     showHint_ = false;
-    correct_ = 0;
-    wrong_ = 0;
-    streak_ = 0;
-    bestStreak_ = 0;
-    missed_.clear();
-    showSummary_ = false;
+    questionFrames_ = 0;
+    lastReinjectedUid_ = 0;
     syncImeForCurrent(ctx);
 
-    if (ctx.progress.settings().autoPlayAudio && !questions_.empty() && !writeMode_ && questions_[0].krToEn) {
-      speakCurrent(ctx, questions_[0], false);
+    if (!queue_.empty() && ctx.progress.settings().autoPlayAudio && queue_[curIdx_].promptType == PromptType::Pick) {
+      speakCurrent(ctx, queue_[curIdx_], false);
     }
   }
 
-  void recordOutcome(AppContext& ctx, const MatchQ& q, bool ok) {
+  void applyOutcome(AppContext& ctx,
+                    const LearnCard& card,
+                    bool ok,
+                    bool typoWarn,
+                    uint32_t confusedHash) {
     answered_ = true;
     lastCorrect_ = ok;
-    ctx.progress.recordResult(q.target->idHash, ok);
+    lastTypoWarning_ = typoWarn;
+    lastResponseMs_ = (questionFrames_ * 1000u) / 60u;
+    lastReinjectedUid_ = 0;
+
+    LearnAttemptInput inp{};
+    inp.idHash = card.target->idHash;
+    inp.promptType = card.promptType;
+    inp.correct = ok;
+    inp.responseMs = lastResponseMs_;
+    inp.wasTypoTolerance = typoWarn;
+    inp.confusedWithHash = confusedHash;
+    inp.nowSec = static_cast<uint32_t>(std::time(nullptr));
+
+    lastOutcome_ = ctx.progress.recordLearnAttempt(inp);
+    totalAnswered_++;
+
     if (ok) {
       correct_++;
       streak_++;
       if (streak_ > bestStreak_) bestStreak_ = streak_;
+      for (auto& tr : trackers_) {
+        if (tr.entry->idHash == card.target->idHash) {
+          tr.currentState = lastOutcome_.next.masteryState;
+          tr.advanced = true;
+        }
+      }
     } else {
       wrong_++;
       streak_ = 0;
-      if (std::find(missed_.begin(), missed_.end(), q.target->index) == missed_.end()) {
-        missed_.push_back(q.target->index);
+      if (std::find(missed_.begin(), missed_.end(), card.target->index) == missed_.end()) {
+        missed_.push_back(card.target->index);
+      }
+
+      if (lastOutcome_.newlyFlaggedLeech || lastOutcome_.next.isLeech) {
+        for (auto& tr : trackers_) {
+          if (tr.entry->idHash == card.target->idHash) {
+            tr.currentState = lastOutcome_.next.masteryState;
+            tr.pausedAsLeech = true;
+          }
+        }
+      } else {
+        // Dynamic re-injection at currentIndex + 2 or + 3 using updated mastery state
+        LearnCard reinjected = buildCard(ctx, card.target);
+        lastReinjectedUid_ = reinjected.uid;
+        int offset = 2 + ctx.rng.nextInt(2);
+        size_t pos = std::min<size_t>(queue_.size(), static_cast<size_t>(curIdx_ + offset));
+        queue_.insert(queue_.begin() + static_cast<std::ptrdiff_t>(pos), std::move(reinjected));
+        for (auto& tr : trackers_) {
+          if (tr.entry->idHash == card.target->idHash) {
+            tr.currentState = lastOutcome_.next.masteryState;
+          }
+        }
       }
     }
+
     if (ctx.progress.settings().autoPlayAudio) {
-      speakCurrent(ctx, q, true);
+      speakCurrent(ctx, card, true);
     }
   }
 
-  void nextQuestion(AppContext& ctx) {
+  void overrideWriteAsCorrect(AppContext& ctx) {
+    if (queue_.empty() || overriddenCorrect_) return;
+    const LearnCard& card = queue_[curIdx_];
+    if (card.promptType != PromptType::Write) return;
+
+    ctx.progress.restoreWordProgress(lastOutcome_.previous);
+    LearnAttemptInput inp{};
+    inp.idHash = card.target->idHash;
+    inp.promptType = PromptType::Write;
+    inp.correct = true;
+    inp.responseMs = lastResponseMs_;
+    inp.nowSec = static_cast<uint32_t>(std::time(nullptr));
+    lastOutcome_ = ctx.progress.recordLearnAttempt(inp);
+
+    if (lastReinjectedUid_ != 0) {
+      uint32_t uidRm = lastReinjectedUid_;
+      queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
+                                  [uidRm](const LearnCard& c) { return c.uid == uidRm; }),
+                   queue_.end());
+      lastReinjectedUid_ = 0;
+    }
+
+    if (wrong_ > 0) wrong_--;
+    correct_++;
+    streak_++;
+    if (streak_ > bestStreak_) bestStreak_ = streak_;
+    missed_.erase(std::remove(missed_.begin(), missed_.end(), card.target->index), missed_.end());
+
+    for (auto& tr : trackers_) {
+      if (tr.entry->idHash == card.target->idHash) {
+        tr.currentState = lastOutcome_.next.masteryState;
+        tr.advanced = true;
+        tr.pausedAsLeech = false;
+      }
+    }
+
+    overriddenCorrect_ = true;
+    needsCopyToContinue_ = false;
+    copyError_ = false;
+  }
+
+  void nextCard(AppContext& ctx) {
     curIdx_++;
-    if (curIdx_ >= static_cast<int>(questions_.size())) {
+    if (curIdx_ >= static_cast<int>(queue_.size())) {
       ctx.persistIfDirty();
-      summary_ = SessionSummary{"Quick Match & Write", static_cast<int>(questions_.size()),
-                                correct_, wrong_, bestStreak_, missed_};
-      showSummary_ = true;
+      showRoundComplete_ = true;
       return;
     }
-    selectedIdx_ = -1;
-    answered_ = false;
-    showHint_ = false;
-    syncImeForCurrent(ctx);
-    if (ctx.progress.settings().autoPlayAudio && !writeMode_ && questions_[curIdx_].krToEn) {
-      speakCurrent(ctx, questions_[curIdx_], false);
-    }
+    resetCardState(ctx);
   }
 
-  void speakCurrent(AppContext& ctx, const MatchQ& q, bool includeSentence) {
-    std::string word = ctx.progress.preferredSpeechText(*q.target);
+  void speakCurrent(AppContext& ctx, const LearnCard& card, bool includeSentence) {
+    std::string word = ctx.progress.preferredSpeechText(*card.target);
     if (!includeSentence) {
-      if (q.krToEn) ctx.audio.speak(word);
+      if (card.promptType == PromptType::Pick) ctx.audio.speak(word);
       return;
     }
-    ctx.audio.speakByMode(word, q.target->exampleKo, ctx.progress.settings().audioReadMode);
+    ctx.audio.speakByMode(word, card.target->exampleKo, ctx.progress.settings().audioReadMode);
   }
 };
 

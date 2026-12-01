@@ -476,9 +476,7 @@ private:
   void gradePos(AppContext& ctx, int specIdx, bool ok) {
     answered_ = true;
     lastCorrect_ = ok;
-    if (const VocabEntry* ve = ctx.vocab.findByKorean(kPosSpecs[specIdx].key)) {
-      ctx.progress.recordResult(ve->idHash, ok);
-    }
+    // Practice-only mode: does not alter mastery or SRS progression
     if (ok) {
       correct_++;
       streak_++;

@@ -88,7 +88,17 @@ struct Rect {
 };
 
 enum class MasteryStatus : uint8_t { New = 0, Learning = 1, Mastered = 2 };
-enum class FilterScope : uint8_t { All = 0, Category = 1, Learning = 2, NewOnly = 3, Unmastered = 4, Missed = 5 };
+enum class PromptType : uint8_t { Pick = 0, Write = 1 };
+enum class FilterScope : uint8_t {
+  All = 0,
+  Category = 1,
+  Due = 2,
+  Learning = 3,
+  NewOnly = 4,
+  Leeches = 5,
+  Unmastered = 6,
+  Missed = 7,
+};
 enum class StatusSubFilter : uint8_t { All = 0, Learning = 1, NewOnly = 2, Unmastered = 3 };
 enum class AudioReadMode : uint8_t { Word = 0, Sentence = 1, Both = 2 };
 enum class AudioSpeedMode : uint8_t { UltraSlow = 0, Slow = 1, Normal = 2 };
@@ -116,11 +126,40 @@ struct SessionFilter {
 
 struct WordProgress {
   uint32_t idHash = 0;
+  uint8_t masteryState = 0;         // 0: Unseen, 1: Familiar/Relearning, 2: Known, 3: Mastered
+  uint8_t streak = 0;               // Consecutive correct answers
+  uint8_t lapses = 0;               // Times failed AFTER reaching state >= 2
+  uint8_t isLeech = 0;              // 1 if lapses >= 5
+  uint16_t easeFactorX100 = 250;    // SM-2 EF * 100 (default 250 = 2.50, floor 130 = 1.30)
+  uint16_t intervalDays = 0;        // Days until next SRS review
+  uint32_t nextReviewSec = 0;       // UTC epoch seconds (DS RTC) for next review
+  uint32_t avgResponseMs = 0;       // EMA response latency in ms
+  uint16_t distinctCorrectDays = 0; // Distinct calendar days answered correctly
+  uint16_t lastCorrectDayNum = 0;   // epochDay (nowSec / 86400) of last correct answer
+  uint32_t confusedIds[4] = {0, 0, 0, 0};
   uint16_t seenCount = 0;
   uint16_t correctCount = 0;
   uint16_t wrongCount = 0;
-  uint8_t streak = 0;
   MasteryStatus status = MasteryStatus::New;
+  uint8_t _pad = 0;
+};
+
+struct LearnAttemptInput {
+  uint32_t idHash = 0;
+  PromptType promptType = PromptType::Pick;
+  bool correct = false;
+  uint32_t responseMs = 0;
+  bool wasTypoTolerance = false;
+  uint32_t confusedWithHash = 0;
+  uint32_t nowSec = 0;
+};
+
+struct LearnAttemptOutcome {
+  WordProgress previous{};
+  WordProgress next{};
+  bool hesitant = false;
+  bool newlyFlaggedLeech = false;
+  bool demotedToPick = false;
 };
 
 struct VocabEntry {
@@ -141,9 +180,15 @@ struct VocabEntry {
 };
 
 struct CategoryStats {
-  int mastered = 0;
-  int learning = 0;
-  int fresh = 0;
+  int fullyMastered = 0; // state 3, intervalDays >= 21, distinctCorrectDays >= 3
+  int learned = 0;       // state 3, not yet fully mastered
+  int mastered = 0;      // learned + fullyMastered
+  int known = 0;         // state 2
+  int familiar = 0;      // state 1
+  int learning = 0;      // state 1 + state 2
+  int fresh = 0;         // state 0
+  int due = 0;           // state 3 && nextReviewSec <= now
+  int leeches = 0;       // isLeech != 0
   int total = 0;
   int percentage() const { return total > 0 ? (mastered * 100 + total / 2) / total : 0; }
 };

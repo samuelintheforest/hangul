@@ -186,17 +186,62 @@ std::string normalizeKoreanForCompare(std::string_view text) {
   return out;
 }
 
+int levenshteinCodepoints(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {
+  const size_t m = a.size();
+  const size_t n = b.size();
+  if (m == 0) return static_cast<int>(n);
+  if (n == 0) return static_cast<int>(m);
+
+  std::vector<int> prev(n + 1), curr(n + 1);
+  for (size_t j = 0; j <= n; ++j) prev[j] = static_cast<int>(j);
+
+  for (size_t i = 1; i <= m; ++i) {
+    curr[0] = static_cast<int>(i);
+    for (size_t j = 1; j <= n; ++j) {
+      int cost = (a[i - 1] == b[j - 1]) ? 0 : 1;
+      curr[j] = std::min({prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost});
+    }
+    std::swap(prev, curr);
+  }
+  return prev[n];
+}
+
+WriteMatchResult evaluateKoreanWriteAnswer(std::string_view attempt,
+                                           std::string_view expected,
+                                           const std::vector<std::string>& acceptedVariants,
+                                           bool allowTypoTolerance) {
+  std::string normAttempt = normalizeKoreanForCompare(attempt);
+  if (normAttempt.empty()) return {false, false};
+
+  std::vector<std::string> targets;
+  std::string normExp = normalizeKoreanForCompare(expected);
+  if (!normExp.empty()) targets.push_back(normExp);
+  for (const auto& v : acceptedVariants) {
+    std::string nv = normalizeKoreanForCompare(v);
+    if (!nv.empty()) targets.push_back(nv);
+  }
+
+  for (const auto& t : targets) {
+    if (t == normAttempt) return {true, false};
+  }
+
+  if (allowTypoTolerance) {
+    auto attCps = utf8ToCodepoints(normAttempt);
+    for (const auto& t : targets) {
+      auto tarCps = utf8ToCodepoints(t);
+      if (tarCps.size() >= 5 && levenshteinCodepoints(attCps, tarCps) <= 1) {
+        return {true, true};
+      }
+    }
+  }
+
+  return {false, false};
+}
+
 bool isKoreanWriteMatch(std::string_view attempt,
                         std::string_view expected,
                         const std::vector<std::string>& acceptedVariants) {
-  std::string normAttempt = normalizeKoreanForCompare(attempt);
-  if (normAttempt.empty()) return false;
-  if (normAttempt == normalizeKoreanForCompare(expected)) return true;
-  for (const auto& v : acceptedVariants) {
-    std::string nv = normalizeKoreanForCompare(v);
-    if (!nv.empty() && nv == normAttempt) return true;
-  }
-  return false;
+  return evaluateKoreanWriteAnswer(attempt, expected, acceptedVariants, false).correct;
 }
 
 void HangulIme::clear() {

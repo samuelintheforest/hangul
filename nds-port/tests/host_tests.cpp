@@ -47,10 +47,19 @@ static void testHangulIme() {
   ime.inputJamo(0x315B); // ㅛ -> 봐요
   assert(ime.text() == "봐요");
 
-  // Normalization & match
+  // Normalization, match & Levenshtein typo tolerance (5+ chars only)
   assert(isKoreanWriteMatch("네 그 말이 맞아요", "네, 그 말이 맞아요."));
   assert(isKoreanWriteMatch("k-pop", "케이팝", {"K-POP"}));
   assert(!isKoreanWriteMatch("먹어요", "마시다", {"마셔요"}));
+
+  auto typoOk = evaluateKoreanWriteAnswer("안녕하세여", "안녕하세요", {}, true);
+  assert(typoOk.correct && typoOk.typoWarning);
+  auto exactOk = evaluateKoreanWriteAnswer("안녕하세요", "안녕하세요", {}, true);
+  assert(exactOk.correct && !exactOk.typoWarning);
+  auto shortStrict = evaluateKoreanWriteAnswer("자다", "사다", {}, true);
+  assert(!shortStrict.correct);
+  auto copyStrict = evaluateKoreanWriteAnswer("안녕하세여", "안녕하세요", {}, false);
+  assert(!copyStrict.correct);
 
   std::cout << "[PASS] testHangulIme\n";
 }
@@ -94,6 +103,82 @@ static void testProgressAndAudioAndFont() {
   assert(computeMasteryStatus(1, 1, 1) == MasteryStatus::Learning);
   assert(computeMasteryStatus(4, 3, 1) == MasteryStatus::Learning);
   assert(computeMasteryStatus(4, 3, 2) == MasteryStatus::Mastered);
+
+  // Coupled Mastery State Machine + SM-2 SRS + Leech + Latency tests
+  ProgressService ps;
+  const uint32_t kBaseTime = 1796115600u; // 2026-12-01
+  const uint32_t kHash = 0x12345678u;
+
+  // Pick wrong -> stay 0, record confusion
+  auto r0 = ps.recordLearnAttempt({kHash, PromptType::Pick, false, 2000, false, 0xABCDEF01u, kBaseTime});
+  assert(r0.next.masteryState == 0);
+  assert(r0.next.confusedIds[0] == 0xABCDEF01u);
+  assert(r0.next.lapses == 0);
+
+  // Pick right -> 1 (Familiar)
+  auto r1 = ps.recordLearnAttempt({kHash, PromptType::Pick, true, 1800, false, 0, kBaseTime + 10});
+  assert(r1.next.masteryState == 1);
+
+  // Familiar wrong -> demote to 0 (Pick)
+  auto r2 = ps.recordLearnAttempt({kHash, PromptType::Write, false, 3000, false, 0, kBaseTime + 20});
+  assert(r2.next.masteryState == 0 && r2.demotedToPick && r2.next.lapses == 0);
+
+  // Climb 0 -> 1 -> 2 -> 3 (SRS Pass 1 = 1 day)
+  ps.recordLearnAttempt({kHash, PromptType::Pick, true, 1500, false, 0, kBaseTime + 30});
+  auto rKnown = ps.recordLearnAttempt({kHash, PromptType::Write, true, 2500, false, 0, kBaseTime + 40});
+  assert(rKnown.next.masteryState == 2);
+  auto rMast = ps.recordLearnAttempt({kHash, PromptType::Write, true, 2500, false, 0, kBaseTime + 50});
+  assert(rMast.next.masteryState == 3);
+  assert(rMast.next.intervalDays == 1);
+  assert(!isFullyMastered(rMast.next));
+  assert(!isSrsDue(rMast.next, kBaseTime + 60));
+  assert(isSrsDue(rMast.next, kBaseTime + kDaySeconds + 60));
+
+  // Day 1: slow SRS review (> 12s) -> interval = 6d, EF stays 250 (not bumped)
+  auto rPass2 = ps.recordLearnAttempt({kHash, PromptType::Write, true, 14500, false, 0, kBaseTime + kDaySeconds + 100});
+  assert(rPass2.hesitant);
+  assert(rPass2.next.intervalDays == 6);
+  assert(rPass2.next.easeFactorX100 == 250);
+  assert(rPass2.next.distinctCorrectDays == 2);
+
+  // Day 7: fast -> EF 260, interval = round(6 * 2.6) = 16d
+  auto rPass3 = ps.recordLearnAttempt({kHash, PromptType::Write, true, 2200, false, 0, kBaseTime + 7 * kDaySeconds});
+  assert(rPass3.next.easeFactorX100 == 260);
+  assert(rPass3.next.intervalDays == 16);
+  assert(rPass3.next.distinctCorrectDays == 3);
+  assert(!isFullyMastered(rPass3.next));
+
+  // Day 23: fast -> interval >= 21d & distinctDays >= 3 -> Fully Mastered!
+  auto rPass4 = ps.recordLearnAttempt({kHash, PromptType::Write, true, 2000, false, 0, kBaseTime + 23 * kDaySeconds});
+  assert(rPass4.next.intervalDays >= 21);
+  assert(isFullyMastered(rPass4.next));
+
+  // Override restore check + Leech detection
+  WordProgress preFail = ps.getWordProgress(kHash);
+  auto rFail = ps.recordLearnAttempt({kHash, PromptType::Write, false, 4000, false, 0, kBaseTime + 30 * kDaySeconds});
+  assert(rFail.next.masteryState == 1 && rFail.next.lapses == 1);
+  ps.restoreWordProgress(preFail);
+  assert(ps.getWordProgress(kHash).masteryState == 3 && ps.getWordProgress(kHash).lapses == 0);
+
+  // Trigger leech after 5 lapses
+  WordProgress leechSeed{};
+  leechSeed.idHash = 0xCAFEBABEu;
+  leechSeed.masteryState = 3;
+  leechSeed.lapses = 4;
+  leechSeed.easeFactorX100 = 140;
+  ps.restoreWordProgress(leechSeed);
+  auto rLeech = ps.recordLearnAttempt({0xCAFEBABEu, PromptType::Write, false, 3000, false, 0, kBaseTime});
+  assert(rLeech.newlyFlaggedLeech && rLeech.next.isLeech == 1 && rLeech.next.masteryState == 0);
+  assert(rLeech.next.easeFactorX100 == kMinEaseFactorX100);
+
+  // Save v2 round-trip verification
+  assert(ps.writeSave("/tmp/hangu_test_save_v2.bin"));
+  ProgressService psReload;
+  psReload.loadSave("/tmp/hangu_test_save_v2.bin");
+  assert(psReload.getWordProgress(kHash).masteryState == 3);
+  assert(psReload.getWordProgress(kHash).intervalDays >= 21);
+  assert(psReload.getWordProgress(0xCAFEBABEu).isLeech == 1);
+  std::remove("/tmp/hangu_test_save_v2.bin");
 
   assert(getPlaybackHzForSpeed(AudioSpeedMode::UltraSlow, 16000) <
          getPlaybackHzForSpeed(AudioSpeedMode::Slow, 16000));

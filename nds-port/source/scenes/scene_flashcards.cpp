@@ -242,7 +242,7 @@ private:
 
   void gradeCard(AppContext& ctx, bool known) {
     const VocabEntry* card = deck_[curIdx_];
-    ctx.progress.recordResult(card->idHash, known);
+    // Practice-only mode: does not alter mastery or SRS progression
     if (known) {
       known_++;
       streak_++;

@@ -78,7 +78,9 @@ std::vector<const VocabEntry*> pickSmartDistractors(
     const std::vector<VocabEntry>& pool,
     int count,
     const std::function<std::string(const VocabEntry&)>& labelSelector,
-    FastRng& rng);
+    FastRng& rng,
+    const uint32_t* confusedIds = nullptr,
+    size_t confusedCount = 0);
 
 MorphemeResolution resolveToken(std::string_view surface, const std::vector<VocabEntry>& vocab);
 

@@ -596,7 +596,7 @@ export class SentenceBuilderComponent implements OnDestroy {
   private recordOutcome(q: SentenceQuestion, correct: boolean): void {
     this.checked.set(true);
     this.isCorrect.set(correct);
-    this.progress.recordResult(q.entry.id, correct);
+    // Practice-only mode: does not alter mastery or SRS progression
 
     if (correct) {
       this.correctCount.update((c) => c + 1);

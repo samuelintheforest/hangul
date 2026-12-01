@@ -9,7 +9,7 @@ import {
   TextSizeOption,
   VerbDisplayForm,
 } from '../../core/models/progress.model';
-import { ProgressService } from '../../core/services/progress.service';
+import { ProgressService, getMasteryStateLabel } from '../../core/services/progress.service';
 import { PwaInstallService } from '../../core/services/pwa-install.service';
 import { VocabDataService } from '../../core/services/vocab-data.service';
 import { ProgressRingComponent } from '../../shared/components/progress-ring.component';
@@ -263,15 +263,21 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
                     {{ progress.verbsStats().mastered }}
                     <span class="text-stone-400 dark:text-stone-500 font-medium text-xl">
-                      / {{ progress.verbsStats().total }} Mastered
+                      / {{ progress.verbsStats().total }} Learned
                     </span>
                   </h2>
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono">
+                    <span class="text-emerald-700 dark:text-emerald-400 font-semibold">
+                      ★ {{ progress.verbsStats().fullyMastered }} Fully Mastered
+                    </span>
+                    <span class="text-sky-700 dark:text-sky-400 font-semibold">
+                      ◆ {{ progress.verbsStats().known }} Known
+                    </span>
                     <span class="text-amber-700 dark:text-amber-400 font-semibold">
-                      ● {{ progress.verbsStats().learning }} Still Learning
+                      ● {{ progress.verbsStats().familiar }} Familiar
                     </span>
                     <span class="text-stone-500 dark:text-stone-400">
-                      ○ {{ progress.verbsStats().fresh }} New
+                      ○ {{ progress.verbsStats().fresh }} Unseen
                     </span>
                   </div>
                 </div>
@@ -285,14 +291,27 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   (click)="reviewUnmasteredVerbs('/play/match')"
                   class="inline-flex items-center gap-2 px-4 py-2 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
                 >
-                  Review Unmastered Verbs →
+                  Learn Unmastered Verbs →
                 </button>
+                @if (progress.dueReviewsCount() > 0) {
+                  <button
+                    type="button"
+                    (click)="launchScope('/play/match', 'due')"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+                  >
+                    SRS Due ({{ progress.dueReviewsCount() }})
+                  </button>
+                }
                 <button
                   type="button"
-                  (click)="reviewUnmasteredVerbs('/play/conjugation')"
-                  class="inline-flex items-center gap-2 px-4 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] hover:border-teal-700 dark:hover:border-teal-400 text-stone-800 dark:text-stone-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
+                  (click)="showTroubleWords.set(true)"
+                  [class]="
+                    progress.leechCount() > 0
+                      ? 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-red-400 dark:border-red-500/50 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300 text-xs sm:text-sm font-semibold transition cursor-pointer'
+                      : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] hover:border-teal-700 dark:hover:border-teal-400 text-stone-700 dark:text-stone-300 text-xs sm:text-sm font-semibold transition cursor-pointer'
+                  "
                 >
-                  Conjugate Verbs
+                  Trouble Words ({{ progress.leechCount() }})
                 </button>
               </div>
             </div>
@@ -319,8 +338,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                     ></div>
                   </div>
                   <div class="flex items-center justify-between text-[11px] font-mono text-stone-500 dark:text-stone-400">
-                    <span class="text-amber-700 dark:text-amber-400">{{ stat.learning }} still learning</span>
-                    <span>{{ stat.fresh }} new</span>
+                    <span class="text-emerald-700 dark:text-emerald-400">{{ stat.fullyMastered }} full · {{ stat.learned }} learned</span>
+                    <span class="text-amber-700 dark:text-amber-400">{{ stat.learning }} learning · {{ stat.fresh }} new</span>
                   </div>
                 </div>
               }
@@ -346,9 +365,19 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                     "
                   >
                     {{ opt.label }}
+                    @if (opt.value === 'due' && progress.dueReviewsCount() > 0) {
+                      <span class="ml-1 px-1.5 py-0.2 rounded-xs bg-emerald-600 text-white text-[10px] font-mono">
+                        {{ progress.dueReviewsCount() }}
+                      </span>
+                    }
                     @if (opt.value === 'learning' && progress.stillLearningCount() > 0) {
                       <span class="ml-1 px-1.5 py-0.2 rounded-xs bg-amber-600 text-white text-[10px] font-mono">
                         {{ progress.stillLearningCount() }}
+                      </span>
+                    }
+                    @if (opt.value === 'leeches' && progress.leechCount() > 0) {
+                      <span class="ml-1 px-1.5 py-0.2 rounded-xs bg-red-700 text-white text-[10px] font-mono">
+                        {{ progress.leechCount() }}
                       </span>
                     }
                     @if (opt.value === 'missed' && progress.recentlyMissedCount() > 0) {
@@ -519,14 +548,14 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <!-- Game 1: Quick Match -->
+              <!-- Game 1: Learn Mode (ONLY mode driving Mastery & SM-2 SRS) -->
               <a
                 routerLink="/play/match"
-                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
+                class="group rounded-md border-2 border-teal-700/60 dark:border-teal-400/50 bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
               >
                 <div>
                   <div class="flex items-center justify-between mb-3">
-                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-teal-800 dark:text-teal-400">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-teal-700/40 bg-teal-700 text-white">
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
                         <rect width="7" height="7" x="3" y="3" rx="1" />
                         <rect width="7" height="7" x="14" y="3" rx="1" />
@@ -534,19 +563,19 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                         <rect width="7" height="7" x="3" y="14" rx="1" />
                       </svg>
                     </span>
-                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
-                      01 · Match
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-teal-700/40 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 font-semibold">
+                      01 · Mastery + SRS
                     </span>
                   </div>
                   <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
-                    Quick Match &amp; Write
+                    Learn Mode (Pick &amp; Write)
                   </h3>
                   <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
-                    4-option smart distractors or Write Korean mode with character match hints &amp; TTS audio.
+                    Pick → Write → Blind Write mastery gate with SM-2 spaced repetition, smart distractors &amp; copy-to-continue.
                   </p>
                 </div>
                 <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
-                  Launch session <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                  Start micro-round <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
 
@@ -1013,6 +1042,82 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
           </div>
         </div>
       }
+      <!-- Trouble Words (Leeches) Analytics Modal -->
+      @if (showTroubleWords()) {
+        <div
+          class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          (click)="showTroubleWords.set(false)"
+        >
+          <div
+            class="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-md border border-[#c8c1b4] dark:border-[#3c4350] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 shadow-2xl space-y-4 animate-pop"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="flex items-center justify-between pb-2 border-b border-[#e5dfd4] dark:border-[#2e343d]">
+              <div>
+                <h3 class="text-base font-bold uppercase tracking-wide text-stone-900 dark:text-stone-100">
+                  Trouble Words (Leeches)
+                </h3>
+                <p class="text-xs text-stone-500 dark:text-stone-400">
+                  Words with 5+ lapses after Known/Mastered. Automatically paused in loops and shown with clues.
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="showTroubleWords.set(false)"
+                class="text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            @if (progress.leechEntries().length === 0) {
+              <div class="rounded-sm border border-[#e5dfd4] dark:border-[#2e343d] bg-[#f4f1ea]/50 dark:bg-[#131518] p-6 text-center text-sm text-stone-500 dark:text-stone-400">
+                No trouble words flagged yet — great work!
+              </div>
+            } @else {
+              <div class="divide-y divide-[#e5dfd4] dark:divide-[#2e343d] rounded-sm border border-[#e5dfd4] dark:border-[#2e343d]">
+                @for (entry of progress.leechEntries(); track entry.id) {
+                  <div class="p-3 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="hangul text-base font-bold text-stone-900 dark:text-stone-100">
+                          {{ progress.preferredKorean(entry) }}
+                        </span>
+                        <span class="text-xs text-stone-500 dark:text-stone-400 truncate">
+                          {{ entry.english }}
+                        </span>
+                      </div>
+                      <div class="text-[11px] font-mono text-stone-500 dark:text-stone-400 mt-0.5">
+                        Lapses: <span class="text-red-700 dark:text-red-400 font-bold">{{ progress.getWordProgress(entry.id).lapses }}</span>
+                        · Avg: {{ (progress.getWordProgress(entry.id).avgResponseMs / 1000).toFixed(1) }}s
+                        · {{ wordStateLabel(entry.id) }}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      (click)="progress.clearLeechFlag(entry.id)"
+                      class="px-2.5 py-1 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-[11px] font-mono font-semibold text-stone-600 dark:text-stone-300 hover:border-teal-700 cursor-pointer shrink-0"
+                    >
+                      Clear Flag
+                    </button>
+                  </div>
+                }
+              </div>
+
+              <div class="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  (click)="practiceTroubleWords()"
+                  class="px-4 py-2 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Practice Trouble Words in Learn Mode →
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -1023,6 +1128,7 @@ export class DashboardComponent {
   private readonly router = inject(Router);
 
   protected readonly showSettings = signal(false);
+  protected readonly showTroubleWords = signal(false);
   protected readonly showQuickControls = signal(false);
   protected readonly importFeedback = signal<string | null>(null);
   protected readonly importError = signal<string | null>(null);
@@ -1030,17 +1136,21 @@ export class DashboardComponent {
 
   protected readonly scopeOptions = computed<{ value: FilterScope; label: string }[]>(() => [
     { value: 'all', label: `All (${this.vocabData.entries().length})` },
+    { value: 'due', label: 'SRS Due' },
     { value: 'category', label: 'Multi-Deck' },
-    { value: 'learning', label: 'Still Learning' },
-    { value: 'new', label: 'New Only' },
+    { value: 'learning', label: 'Familiar & Known' },
+    { value: 'new', label: 'Unseen' },
     { value: 'unmastered', label: 'Unmastered' },
-    { value: 'missed', label: 'Missed' },
+    { value: 'leeches', label: 'Trouble Words' },
   ]);
 
   @HostListener('window:keydown.escape')
   onEscape(): void {
     if (this.showSettings()) {
       this.showSettings.set(false);
+    }
+    if (this.showTroubleWords()) {
+      this.showTroubleWords.set(false);
     }
   }
 
@@ -1221,6 +1331,20 @@ export class DashboardComponent {
       unmasteredOnly: true,
     });
     void this.router.navigateByUrl(targetRoute);
+  }
+
+  launchScope(targetRoute: string, scope: FilterScope): void {
+    this.setScope(scope);
+    void this.router.navigateByUrl(targetRoute);
+  }
+
+  practiceTroubleWords(): void {
+    this.showTroubleWords.set(false);
+    this.launchScope('/play/match', 'leeches');
+  }
+
+  wordStateLabel(vocabId: string): string {
+    return getMasteryStateLabel(this.progress.getWordProgress(vocabId));
   }
 
   async onCsvFileSelected(event: Event): Promise<void> {

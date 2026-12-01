@@ -428,7 +428,7 @@ export class FlashcardsComponent implements OnDestroy {
     const card = this.currentCard();
     if (!card) return;
 
-    this.progress.recordResult(card.id, known);
+    // Practice-only mode: does not alter mastery or SRS progression
 
     if (known) {
       this.knownCount.update((c) => c + 1);

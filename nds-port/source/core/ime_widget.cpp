@@ -63,7 +63,11 @@ void HangulImeWidget::revealHint() {
   ime_.revealNextChar(expected_, variants_);
 }
 
-ImeWidgetResult HangulImeWidget::update(const InputState& in, int yOrigin, bool disabled) {
+ImeWidgetResult HangulImeWidget::update(const InputState& in,
+                                        int yOrigin,
+                                        bool disabled,
+                                        bool allowHint,
+                                        bool allowTypoTolerance) {
   ImeWidgetResult res{};
   if (disabled || !in.touchDown) return res;
 
@@ -96,7 +100,7 @@ ImeWidgetResult HangulImeWidget::update(const InputState& in, int yOrigin, bool 
     ime_.backspace();
     return res;
   }
-  if (hintRect(yOrigin).contains(in.touchX, in.touchY)) {
+  if (allowHint && hintRect(yOrigin).contains(in.touchX, in.touchY)) {
     revealHint();
     return res;
   }
@@ -108,9 +112,11 @@ ImeWidgetResult HangulImeWidget::update(const InputState& in, int yOrigin, bool 
     ime_.commit();
     std::string val = ime_.text();
     if (!normalizeKoreanForCompare(val).empty()) {
+      auto eval = evaluateKoreanWriteAnswer(val, expected_, variants_, allowTypoTolerance);
       res.submitted = true;
       res.value = val;
-      res.correct = isKoreanWriteMatch(val, expected_, variants_);
+      res.correct = eval.correct;
+      res.typoWarning = eval.typoWarning;
     }
     return res;
   }
@@ -118,7 +124,12 @@ ImeWidgetResult HangulImeWidget::update(const InputState& in, int yOrigin, bool 
   return res;
 }
 
-void HangulImeWidget::draw(Canvas2D& c, const ThemePalette& pal, int yOrigin, bool disabled) const {
+void HangulImeWidget::draw(Canvas2D& c,
+                           const ThemePalette& pal,
+                           int yOrigin,
+                           bool disabled,
+                           bool allowHint,
+                           const char* submitLabel) const {
   // Input bar
   Rect box{3, static_cast<int16_t>(yOrigin), 250, 22};
   c.drawCard(box, pal.surface, disabled ? pal.border : pal.teal);
@@ -149,9 +160,13 @@ void HangulImeWidget::draw(Canvas2D& c, const ThemePalette& pal, int yOrigin, bo
   c.drawButton(shiftRect(yOrigin), "SHF", shift_ ? pal.amber : pal.surfaceAlt, pal.border,
                shift_ ? pal.darkInk : pal.text, FontSize::Small12);
   c.drawButton(bkspRect(yOrigin), "DEL", pal.surfaceAlt, pal.border, pal.red, FontSize::Small12);
-  c.drawButton(hintRect(yOrigin), "+Char", pal.amberBg, pal.amber, pal.amber, FontSize::Small12);
+  if (allowHint) {
+    c.drawButton(hintRect(yOrigin), "+Char", pal.amberBg, pal.amber, pal.amber, FontSize::Small12);
+  } else {
+    c.drawButton(hintRect(yOrigin), "Blind", pal.surfaceAlt, pal.border, pal.textMuted, FontSize::Small12);
+  }
   c.drawButton(spaceRect(yOrigin), "Space", pal.surface, pal.border, pal.textMuted, FontSize::Small12);
-  c.drawButton(checkRect(yOrigin), "Check", disabled ? pal.surfaceAlt : pal.teal, pal.teal,
+  c.drawButton(checkRect(yOrigin), submitLabel, disabled ? pal.surfaceAlt : pal.teal, pal.teal,
                disabled ? pal.textMuted : pal.white, FontSize::Small12);
 }
 

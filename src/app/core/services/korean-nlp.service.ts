@@ -423,29 +423,55 @@ export class KoreanNlpService {
   }
 
   /**
-   * Selects smart distractors prioritizing same Subcategory, then same Category.
+   * Selects smart distractors prioritizing:
+   * 1) Previously confused words for this target
+   * 2) Same Subcategory (same unit & POS), preferring similar character length
+   * 3) Same Category (same POS), preferring similar character length
+   * 4) Fallback pool
    */
   pickSmartDistractors(
     target: VocabEntry,
     pool: VocabEntry[],
     count: number,
-    labelSelector: (entry: VocabEntry) => string
+    labelSelector: (entry: VocabEntry) => string,
+    confusedIds: readonly string[] = []
   ): VocabEntry[] {
     const targetLabel = labelSelector(target).toLowerCase();
+    const targetLen = Array.from(targetLabel).length;
     const usedLabels = new Set<string>([targetLabel]);
     const picked: VocabEntry[] = [];
 
-    const sameSub = this.shuffle(
-      pool.filter((e) => e.id !== target.id && e.subcategory === target.subcategory)
+    const sortBySimilarLength = (items: VocabEntry[]): VocabEntry[] => {
+      return this.shuffle(items).sort((a, b) => {
+        const diffA = Math.abs(Array.from(labelSelector(a)).length - targetLen);
+        const diffB = Math.abs(Array.from(labelSelector(b)).length - targetLen);
+        // Bucket by length proximity (0..2 chars diff treated similarly so options stay varied)
+        return Math.floor(diffA / 2) - Math.floor(diffB / 2);
+      });
+    };
+
+    const confusedSet = new Set(confusedIds);
+    const confusedPool = confusedIds
+      .map((id) => pool.find((e) => e.id === id && e.id !== target.id))
+      .filter((e): e is VocabEntry => Boolean(e));
+
+    const sameSub = sortBySimilarLength(
+      pool.filter((e) => e.id !== target.id && !confusedSet.has(e.id) && e.subcategory === target.subcategory)
     );
-    const sameCat = this.shuffle(
+    const sameCat = sortBySimilarLength(
       pool.filter(
-        (e) => e.id !== target.id && e.category === target.category && e.subcategory !== target.subcategory
+        (e) =>
+          e.id !== target.id &&
+          !confusedSet.has(e.id) &&
+          e.category === target.category &&
+          e.subcategory !== target.subcategory
       )
     );
-    const rest = this.shuffle(pool.filter((e) => e.id !== target.id && e.category !== target.category));
+    const rest = sortBySimilarLength(
+      pool.filter((e) => e.id !== target.id && !confusedSet.has(e.id) && e.category !== target.category)
+    );
 
-    for (const candidate of [...sameSub, ...sameCat, ...rest]) {
+    for (const candidate of [...confusedPool, ...sameSub, ...sameCat, ...rest]) {
       const label = labelSelector(candidate).toLowerCase();
       if (!label || usedLabels.has(label)) continue;
       usedLabels.add(label);
