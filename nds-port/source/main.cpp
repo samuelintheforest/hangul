@@ -102,20 +102,9 @@ void initHardware3D() {
   glMatrixMode(GL_MODELVIEW);
 }
 
-// Draws a direct 16-bit boot step bar to VRAM (no NitroFS/font needed) so screens
-// are never stuck purely black during initialization and any boot stall is visible.
-void drawBootStage(uint16_t* vram, int stage, uint16_t color) {
+void clearVramBg(uint16_t* vram, uint16_t color) {
   if (!vram) return;
-  if (stage == 0) {
-    const uint16_t bg = hangu::rgb555(19, 21, 24);
-    for (int i = 0; i < 256 * 192; ++i) vram[i] = bg;
-  }
-  int x0 = 28 + stage * 32;
-  int y0 = 90;
-  for (int y = y0; y < y0 + 12; ++y) {
-    uint16_t* row = vram + y * 256;
-    for (int x = x0; x < x0 + 24; ++x) row[x] = color;
-  }
+  for (int i = 0; i < 256 * 192; ++i) vram[i] = color;
 }
 
 bool hasPatchedDldiOrDsi() {
@@ -150,12 +139,9 @@ int main(int argc, char** argv) {
 
   uint16_t* mainGfx = bgGetGfxPtr(bgMain);
   uint16_t* subGfx = bgGetGfxPtr(bgSub);
-  const uint16_t colTeal = hangu::rgb555(45, 212, 191);
-  const uint16_t colRed = hangu::rgb555(248, 113, 113);
-  const uint16_t colAmber = hangu::rgb555(251, 191, 36);
-
-  drawBootStage(mainGfx, 0, colTeal); // Stage 0: 2D Video OK
-  drawBootStage(subGfx, 0, colTeal);
+  const uint16_t bootBg = hangu::rgb555(19, 21, 24);
+  clearVramBg(mainGfx, bootBg);
+  clearVramBg(subGfx, bootBg);
 
   // Clear ARM9->ARM7 sound mailbox (ARM7 enables DS sound hardware directly at boot)
   HanguArm9To7* sndCmd = HANGU_ARM9_TO_7;
@@ -167,7 +153,6 @@ int main(int argc, char** argv) {
   sndCmd->volume = 0;
   sndCmd->pan = 64;
   DC_FlushRange(sndCmd, sizeof(HanguArm9To7));
-  drawBootStage(mainGfx, 1, colTeal); // Stage 1: IPC Mailbox OK
 
   // Allocate large engine state and 96 KB framebuffers on heap (ARM9 DTCM stack is only 16 KB!)
   auto ctxPtr = std::make_unique<hangu::AppContext>();
@@ -175,16 +160,12 @@ int main(int argc, char** argv) {
   ctx.rng.reseed(static_cast<uint32_t>(std::time(nullptr)) ^ 0xA5A55A5Au);
 
   bool nitroOk = nitroFSInit(nullptr);
-  drawBootStage(mainGfx, 2, nitroOk ? colTeal : colRed); // Stage 2: NitroFS
-
   ctx.fatAvailable = hasPatchedDldiOrDsi() ? fatInitDefault() : false;
-  drawBootStage(mainGfx, 3, ctx.fatAvailable ? colTeal : colAmber); // Stage 3: FAT (optional)
 
   if (nitroOk) {
-    bool fOk = ctx.font.open("nitro:/fonts/hangul.hbf");
-    bool vOk = ctx.vocab.loadFromFile("nitro:/data/vocab.bin");
+    ctx.font.open("nitro:/fonts/hangul.hbf");
+    ctx.vocab.loadFromFile("nitro:/data/vocab.bin");
     ctx.audio.open("nitro:/audio/audio_idx.bin", "nitro:/audio/audio.pak");
-    drawBootStage(mainGfx, 4, (fOk && vOk) ? colTeal : colRed); // Stage 4: Assets
   }
   if (ctx.fatAvailable) {
     ctx.progress.loadSave("fat:/hangu_save.bin");
@@ -197,11 +178,9 @@ int main(int argc, char** argv) {
   hangu::Canvas2D& botCanvas = *botCanvasPtr;
   ctx.topCanvas = &topCanvas;
   ctx.botCanvas = &botCanvas;
-  drawBootStage(subGfx, 1, colTeal); // Sub 1: Canvases allocated
 
   std::unique_ptr<hangu::Scene> currentScene = makeScene(hangu::SceneId::Dashboard);
   currentScene->onEnter(ctx);
-  drawBootStage(subGfx, 2, colTeal); // Sub 2: Dashboard entered
 
   bool is3DActive = false;
   bool is3DInited = false;
@@ -227,9 +206,7 @@ int main(int argc, char** argv) {
   // Render and blit initial frame immediately before first VBlank wait
   syncVideoMode();
   currentScene->renderTop(ctx, topCanvas);
-  drawBootStage(subGfx, 3, colTeal); // Sub 3: renderTop done
   currentScene->renderBottom(ctx, botCanvas);
-  drawBootStage(subGfx, 4, colTeal); // Sub 4: renderBottom done
   topCanvas.blitToVram(mainGfx);
   botCanvas.blitToVram(subGfx);
 
