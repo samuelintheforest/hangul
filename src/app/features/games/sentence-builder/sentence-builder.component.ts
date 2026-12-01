@@ -2,7 +2,7 @@ import { Component, HostListener, computed, effect, inject, signal } from '@angu
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { MorphemeResolution, VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
-import { ProgressService } from '../../../core/services/progress.service';
+import { ProgressService, getStatusLabel } from '../../../core/services/progress.service';
 import { SpeechService } from '../../../core/services/speech.service';
 import { VocabDataService } from '../../../core/services/vocab-data.service';
 import { AudioButtonComponent } from '../../../shared/components/audio-button.component';
@@ -22,14 +22,12 @@ interface SentenceQuestion {
   initialBank: SentenceTile[];
 }
 
-const ROUND_SIZE = 10;
-
 @Component({
   selector: 'app-sentence-builder',
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent, WordTooltipComponent],
   template: `
-    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
+    <div class="h-dvh max-h-dvh bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100 flex flex-col overflow-hidden">
       <app-study-header
         title="Sentence Organizer"
         [currentIndex]="currentIndex()"
@@ -47,203 +45,206 @@ const ROUND_SIZE = 10;
           />
         } @else if (currentQuestion(); as q) {
           <div class="my-auto w-full flex flex-col gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                (click)="toggleMeaningHelp()"
-                [class]="
-                  progress.settings().sentenceMeaningHelp
-                    ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold transition cursor-pointer'
-                    : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold transition cursor-pointer'
-                "
-              >
-                <span
-                  class="w-2 h-2 rounded-full"
-                  [class]="progress.settings().sentenceMeaningHelp ? 'bg-emerald-500' : 'bg-slate-400'"
-                ></span>
-                Meaning Help: {{ progress.settings().sentenceMeaningHelp ? 'On' : 'Off' }}
-              </button>
-              @if (progress.settings().sentenceMeaningHelp) {
-                <span class="hidden sm:inline">Hover any chip for morpheme help</span>
-              }
-            </div>
-            <span class="hidden sm:inline">Keys: Enter check/next · H hint · R audio</span>
-          </div>
-
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-6 shadow-sm space-y-4 sm:space-y-5">
-            <!-- Prompt Header -->
-            <div class="flex items-start justify-between gap-3">
-              <div class="space-y-1.5">
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
-                    {{ q.entry.category }} · {{ q.entry.subcategory }}
-                  </span>
-                  @if (usedHoverHelp()) {
-                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
-                      Tooltip used
-                    </span>
-                  }
-                </div>
-                <h2 class="text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug">
-                  {{ q.entry.exampleEn }}
-                </h2>
-              </div>
-
-              <app-audio-button
-                [text]="q.entry.baseKorean || q.entry.korean"
-                [sentenceText]="q.entry.exampleKo"
-                [useAudioMode]="true"
-                size="sm"
-              />
-            </div>
-
-            <!-- Answer Construction Zone -->
-            <div
-              class="min-h-16 sm:min-h-20 rounded-xl border-2 border-dashed p-3 sm:p-4 flex flex-wrap items-center gap-2 transition"
-              [class]="answerZoneClass()"
-            >
-              @if (placedTiles().length === 0) {
-                <span class="text-sm text-slate-400 dark:text-slate-500 select-none">
-                  Click Korean word chips below to build the sentence...
-                </span>
-              } @else {
-                @for (tile of placedTiles(); track tile.uid) {
-                  <div class="relative inline-flex items-center">
-                    <button
-                      type="button"
-                      [disabled]="checked()"
-                      (click)="removeTile(tile)"
-                      (mouseenter)="onHoverTile(tile.text, $event)"
-                      (mouseleave)="clearTooltip()"
-                      class="hangul px-3.5 py-2 rounded-xl border border-indigo-300 dark:border-indigo-500/50 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-900 dark:text-indigo-100 font-semibold text-base shadow-xs hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition cursor-pointer disabled:cursor-default"
-                    >
-                      {{ tile.text }}
-                    </button>
-                  </div>
-                }
-                @if (q.trailingPunctuation) {
-                  <span class="hangul text-lg font-bold text-slate-400 dark:text-slate-500 pl-0.5">
-                    {{ q.trailingPunctuation }}
-                  </span>
-                }
-              }
-            </div>
-
-            <!-- Shuffled Word Bank -->
-            <div class="space-y-2">
-              <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                {{
-                  progress.settings().sentenceMeaningHelp
-                    ? 'Word Bank (hover or tap ? for meaning)'
-                    : 'Word Bank (meaning help off)'
-                }}
-              </div>
-              <div class="flex flex-wrap gap-2.5 min-h-14">
-                @for (tile of bankTiles(); track tile.uid) {
-                  <div class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 shadow-xs hover:border-indigo-400 dark:hover:border-indigo-500 transition">
-                    <button
-                      type="button"
-                      [disabled]="checked()"
-                      (click)="placeTile(tile)"
-                      (mouseenter)="onHoverTile(tile.text, $event)"
-                      (mouseleave)="clearTooltip()"
-                      class="hangul px-3.5 py-2 text-base font-semibold text-slate-800 dark:text-slate-100 cursor-pointer disabled:opacity-50 disabled:cursor-default"
-                    >
-                      {{ tile.text }}
-                    </button>
-                    @if (progress.settings().sentenceMeaningHelp) {
-                      <button
-                        type="button"
-                        (click)="onTapInfo(tile.text, $event)"
-                        class="pr-2.5 pl-1 py-2 text-[11px] font-bold text-slate-400 hover:text-indigo-500 dark:hover:text-indigo-300 cursor-pointer"
-                        title="Inspect word & particle"
-                        aria-label="Inspect Korean word"
-                      >
-                        ?
-                      </button>
-                    }
-                  </div>
-                }
-              </div>
-            </div>
-
-            <!-- Action Controls -->
-            @if (!checked()) {
-              <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700/70">
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    (click)="clearPlaced()"
-                    [disabled]="placedTiles().length === 0"
-                    class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-40 transition cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                  <button
-                    type="button"
-                    (click)="placeHintTile()"
-                    [disabled]="bankTiles().length === 0"
-                    class="px-3.5 py-2 rounded-xl border border-amber-200 dark:border-amber-500/30 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:opacity-40 transition cursor-pointer"
-                  >
-                    Hint Next Tile (H)
-                  </button>
-                </div>
-
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
+              <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  (click)="checkAnswer()"
-                  [disabled]="bankTiles().length > 0"
-                  class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
+                  (click)="toggleMeaningHelp()"
+                  [class]="
+                    progress.settings().sentenceMeaningHelp
+                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 font-semibold transition cursor-pointer'
+                      : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-400 font-semibold transition cursor-pointer'
+                  "
                 >
-                  Check Answer (Enter)
+                  <span
+                    class="w-2 h-2"
+                    [class]="progress.settings().sentenceMeaningHelp ? 'bg-teal-700 dark:bg-teal-400' : 'bg-stone-400'"
+                  ></span>
+                  Meaning Help: {{ progress.settings().sentenceMeaningHelp ? 'On' : 'Off' }}
                 </button>
+                @if (progress.settings().sentenceMeaningHelp) {
+                  <span class="hidden sm:inline">Hover any chip for morpheme help</span>
+                }
               </div>
-            } @else {
-              <!-- Result Banner -->
-              <div
-                class="rounded-xl border p-4 animate-pop"
-                [class]="
-                  isCorrect()
-                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10'
-                    : 'border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10'
-                "
-              >
-                <div class="flex items-start justify-between gap-3">
-                  <div class="space-y-1">
-                    <div
-                      class="text-xs font-bold uppercase tracking-wider"
-                      [class]="isCorrect() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'"
-                    >
-                      {{ isCorrect() ? 'Perfect Sentence!' : 'Correct Order:' }}
-                    </div>
-                    <p class="hangul text-lg font-bold text-slate-900 dark:text-white">
-                      {{ q.entry.exampleKo }}
-                    </p>
-                    <p class="text-xs text-slate-600 dark:text-slate-300">
-                      Focus word: <span class="hangul font-semibold">{{ q.entry.korean }}</span> — {{ q.entry.english }}
-                    </p>
+              <span class="hidden sm:inline font-mono">Enter check · H hint · R audio</span>
+            </div>
+
+            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-4 sm:space-y-5">
+              <!-- Prompt Header -->
+              <div class="flex items-start justify-between gap-3">
+                <div class="space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-700 dark:text-stone-300">
+                      {{ q.entry.category }} · {{ q.entry.subcategory }}
+                    </span>
+                    <span [class]="statusBadgeClass(q.entry.id)">
+                      {{ statusLabel(q.entry.id) }}
+                    </span>
+                    @if (usedHoverHelp()) {
+                      <span class="text-[11px] font-mono px-2 py-0.5 rounded-sm border border-teal-700/30 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300">
+                        Tooltip used
+                      </span>
+                    }
                   </div>
-                  <app-audio-button
-                [text]="q.entry.baseKorean || q.entry.korean"
-                [sentenceText]="q.entry.exampleKo"
-                [useAudioMode]="true"
-                size="sm"
-              />
+                  <h2 class="text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100 leading-snug">
+                    {{ q.entry.exampleEn }}
+                  </h2>
                 </div>
 
-                <div class="mt-3 sm:mt-4 flex justify-end">
-                  <button
-                    type="button"
-                    (click)="nextQuestion()"
-                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
-                  >
-                    {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
-                  </button>
+                <app-audio-button
+                  [text]="q.entry.baseKorean || q.entry.korean"
+                  [sentenceText]="q.entry.exampleKo"
+                  [useAudioMode]="true"
+                  size="sm"
+                />
+              </div>
+
+              <!-- Answer Construction Zone -->
+              <div
+                class="min-h-16 sm:min-h-20 rounded-sm border-2 border-dashed p-3 sm:p-4 flex flex-wrap items-center gap-2 transition"
+                [class]="answerZoneClass()"
+              >
+                @if (placedTiles().length === 0) {
+                  <span class="text-sm text-stone-400 dark:text-stone-500 select-none">
+                    Tap Korean word tiles below to assemble the sentence...
+                  </span>
+                } @else {
+                  @for (tile of placedTiles(); track tile.uid) {
+                    <div class="relative inline-flex items-center">
+                      <button
+                        type="button"
+                        [disabled]="checked()"
+                        (click)="removeTile(tile)"
+                        (mouseenter)="onHoverTile(tile.text, $event)"
+                        (mouseleave)="clearTooltip()"
+                        class="hangul px-3 py-1.5 rounded-sm border border-teal-700/40 dark:border-teal-400/50 bg-teal-50 dark:bg-teal-950/50 text-teal-950 dark:text-teal-100 font-semibold text-base hover:bg-teal-100 dark:hover:bg-teal-900/50 transition cursor-pointer disabled:cursor-default"
+                      >
+                        {{ tile.text }}
+                      </button>
+                    </div>
+                  }
+                  @if (q.trailingPunctuation) {
+                    <span class="hangul text-lg font-bold text-stone-400 dark:text-stone-500 pl-0.5">
+                      {{ q.trailingPunctuation }}
+                    </span>
+                  }
+                }
+              </div>
+
+              <!-- Shuffled Word Bank -->
+              <div class="space-y-2">
+                <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                  {{
+                    progress.settings().sentenceMeaningHelp
+                      ? 'Word Bank (hover or tap ? for meaning)'
+                      : 'Word Bank (meaning help off)'
+                  }}
+                </div>
+                <div class="flex flex-wrap gap-2 min-h-14">
+                  @for (tile of bankTiles(); track tile.uid) {
+                    <div class="inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] hover:border-teal-700 dark:hover:border-teal-400 transition">
+                      <button
+                        type="button"
+                        [disabled]="checked()"
+                        (click)="placeTile(tile)"
+                        (mouseenter)="onHoverTile(tile.text, $event)"
+                        (mouseleave)="clearTooltip()"
+                        class="hangul px-3 py-2 text-base font-semibold text-stone-800 dark:text-stone-100 cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                      >
+                        {{ tile.text }}
+                      </button>
+                      @if (progress.settings().sentenceMeaningHelp) {
+                        <button
+                          type="button"
+                          (click)="onTapInfo(tile.text, $event)"
+                          class="pr-2.5 pl-1 py-2 text-[11px] font-mono font-bold text-stone-400 hover:text-teal-700 dark:hover:text-teal-300 cursor-pointer"
+                          title="Inspect word & particle"
+                          aria-label="Inspect Korean word"
+                        >
+                          ?
+                        </button>
+                      }
+                    </div>
+                  }
                 </div>
               </div>
-            }
-          </div>
+
+              <!-- Action Controls -->
+              @if (!checked()) {
+                <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#e5dfd4] dark:border-[#2e343d]">
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      (click)="clearPlaced()"
+                      [disabled]="placedTiles().length === 0"
+                      class="px-3 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-semibold text-stone-600 dark:text-stone-300 hover:bg-[#ebe6dc] dark:hover:bg-[#252a32] disabled:opacity-40 transition cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      (click)="placeHintTile()"
+                      [disabled]="bankTiles().length === 0"
+                      class="px-3 py-2 rounded-sm border border-amber-400 dark:border-amber-500/40 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 disabled:opacity-40 transition cursor-pointer"
+                    >
+                      Hint Tile (H)
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    (click)="checkAnswer()"
+                    [disabled]="bankTiles().length > 0"
+                    class="px-5 py-2 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
+                  >
+                    Check (Enter)
+                  </button>
+                </div>
+              } @else {
+                <!-- Result Banner -->
+                <div
+                  class="rounded-sm border p-4 animate-pop"
+                  [class]="
+                    isCorrect()
+                      ? 'border-emerald-400 dark:border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/20'
+                      : 'border-red-400 dark:border-red-500/40 bg-red-50/70 dark:bg-red-950/20'
+                  "
+                >
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="space-y-1">
+                      <div
+                        class="text-xs font-mono font-bold uppercase tracking-wider"
+                        [class]="isCorrect() ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'"
+                      >
+                        {{ isCorrect() ? 'Perfect Sentence' : 'Correct Order:' }}
+                      </div>
+                      <p class="hangul text-lg font-bold text-stone-900 dark:text-stone-100">
+                        {{ q.entry.exampleKo }}
+                      </p>
+                      <p class="text-xs text-stone-600 dark:text-stone-300">
+                        Focus word: <span class="hangul font-semibold">{{ q.entry.korean }}</span> — {{ q.entry.english }}
+                      </p>
+                    </div>
+                    <app-audio-button
+                      [text]="q.entry.baseKorean || q.entry.korean"
+                      [sentenceText]="q.entry.exampleKo"
+                      [useAudioMode]="true"
+                      size="sm"
+                    />
+                  </div>
+
+                  <div class="mt-3 sm:mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      (click)="nextQuestion()"
+                      class="w-full sm:w-auto px-5 py-2.5 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold transition cursor-pointer"
+                    >
+                      {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
           </div>
         }
       </main>
@@ -334,7 +335,9 @@ export class SentenceBuilderComponent {
       (e) => e.exampleKo.trim().split(/\s+/).length >= 2
     );
 
-    const chosen = this.nlp.shuffle(pool).slice(0, ROUND_SIZE);
+    const chosen = onlyIds
+      ? this.nlp.shuffle(pool)
+      : this.progress.selectCardsForSession(pool, (items) => this.nlp.shuffle(items));
     let uidCounter = 1;
 
     const built: SentenceQuestion[] = chosen.map((entry) => {
@@ -404,11 +407,9 @@ export class SentenceBuilderComponent {
     const q = this.currentQuestion();
     if (!q) return;
 
-    // Find first mismatch or next expected slot
     const placed = this.placedTiles();
-    let mismatchIdx = placed.findIndex((t, i) => t.text !== q.expectedTokens[i]);
+    const mismatchIdx = placed.findIndex((t, i) => t.text !== q.expectedTokens[i]);
     if (mismatchIdx !== -1) {
-      // Return mismatched tail back to bank
       const keep = placed.slice(0, mismatchIdx);
       const returned = placed.slice(mismatchIdx);
       this.placedTiles.set(keep);
@@ -511,13 +512,29 @@ export class SentenceBuilderComponent {
     this.tooltipAnchor.set(null);
   }
 
+  statusLabel(vocabId: string): string {
+    return getStatusLabel(this.progress.getWordProgress(vocabId).status);
+  }
+
+  statusBadgeClass(vocabId: string): string {
+    const status = this.progress.getWordProgress(vocabId).status;
+    const base = 'text-[11px] font-mono font-semibold px-2 py-0.5 rounded-sm border ';
+    if (status === 'mastered') {
+      return base + 'border-emerald-400 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300';
+    }
+    if (status === 'learning') {
+      return base + 'border-amber-400 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300';
+    }
+    return base + 'border-[#d6d0c4] dark:border-[#343b46] text-stone-500 dark:text-stone-400';
+  }
+
   answerZoneClass(): string {
     if (!this.checked()) {
-      return 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40';
+      return 'border-[#c8c1b4] dark:border-[#343b46] bg-[#f4f1ea]/60 dark:bg-[#131518]';
     }
     return this.isCorrect()
-      ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-500/10'
-      : 'border-rose-500 bg-rose-50/40 dark:bg-rose-500/10 animate-shake';
+      ? 'border-emerald-600 bg-emerald-50/40 dark:bg-emerald-950/20'
+      : 'border-red-600 bg-red-50/40 dark:bg-red-950/20 animate-shake';
   }
 
   private showTooltipFor(token: string, rect: DOMRect): void {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { VocabEntry } from '../models/vocab.model';
-import { computeMasteryStatus, filterVocabEntries } from './progress.service';
+import {
+  computeMasteryStatus,
+  filterVocabEntries,
+  getStatusLabel,
+  selectSessionCards,
+} from './progress.service';
 import { resolveTextsForAudioMode } from './speech.service';
 
 function makeEntry(id: string, category: string, subcategory = 'General'): VocabEntry {
@@ -24,16 +29,23 @@ function makeEntry(id: string, category: string, subcategory = 'General'): Vocab
   };
 }
 
-describe('ProgressService mastery, multi-deck filter & audio mode', () => {
-  it('computes new, learning, and mastered statuses accurately', () => {
+describe('ProgressService mastery, Still Learning state, count/randomness & audio mode', () => {
+  it('computes new, Still Learning, and mastered statuses accurately', () => {
     expect(computeMasteryStatus(0, 0, 0)).toBe('new');
+    expect(getStatusLabel('new')).toBe('New');
+
     expect(computeMasteryStatus(1, 1, 1)).toBe('learning');
     expect(computeMasteryStatus(2, 2, 2)).toBe('learning');
+    // 3 correct, but streak broken (only 1) -> still learning
     expect(computeMasteryStatus(4, 3, 1)).toBe('learning');
+    expect(getStatusLabel('learning')).toBe('Still Learning');
+
+    // 3 correct with >= 2 streak -> mastered
     expect(computeMasteryStatus(4, 3, 2)).toBe('mastered');
+    expect(getStatusLabel('mastered')).toBe('Mastered');
   });
 
-  it('filters across multiple selected categories and optional unmasteredOnly flag', () => {
+  it('filters by Still Learning, New Only, multiple categories, and subcategories', () => {
     const entries = [
       makeEntry('v1', 'Verb', 'Action'),
       makeEntry('a1', 'Adjective', 'Weather'),
@@ -42,28 +54,55 @@ describe('ProgressService mastery, multi-deck filter & audio mode', () => {
     ];
     const progressMap = {
       a1: { vocabId: 'a1', seenCount: 3, correctCount: 3, wrongCount: 0, streak: 3, lastReviewed: 1, status: 'mastered' as const },
+      n1: { vocabId: 'n1', seenCount: 2, correctCount: 1, wrongCount: 1, streak: 0, lastReviewed: 2, status: 'learning' as const },
     };
 
-    const adjAndNoun = filterVocabEntries(
+    const stillLearning = filterVocabEntries(
       entries,
-      { scope: 'category', categories: ['Adjective', 'Noun'], subcategories: [], unmasteredOnly: false },
+      { scope: 'learning', categories: [], subcategories: [] },
       progressMap
     );
-    expect(adjAndNoun.map((e) => e.id)).toEqual(['a1', 'n1', 'n2']);
+    expect(stillLearning.map((e) => e.id)).toEqual(['n1']);
 
-    const adjAndNounUnmastered = filterVocabEntries(
+    const newOnly = filterVocabEntries(
       entries,
-      { scope: 'category', categories: ['Adjective', 'Noun'], subcategories: [], unmasteredOnly: true },
+      { scope: 'new', categories: ['Noun', 'Adjective'], subcategories: [] },
       progressMap
     );
-    expect(adjAndNounUnmastered.map((e) => e.id)).toEqual(['n1', 'n2']);
+    expect(newOnly.map((e) => e.id)).toEqual(['n2']);
 
-    const foodSubOnly = filterVocabEntries(
+    const categoryStillLearning = filterVocabEntries(
       entries,
-      { scope: 'category', categories: ['Adjective', 'Noun'], subcategories: ['Food'], unmasteredOnly: false },
+      { scope: 'category', categories: ['Adjective', 'Noun'], subcategories: [], statusFilter: 'learning' },
       progressMap
     );
-    expect(foodSubOnly.map((e) => e.id)).toEqual(['n1']);
+    expect(categoryStillLearning.map((e) => e.id)).toEqual(['n1']);
+  });
+
+  it('respects sessionCardCount and randomnessMode when selecting cards', () => {
+    const entries = [
+      makeEntry('m1', 'Verb'),
+      makeEntry('n1', 'Verb'),
+      makeEntry('l1', 'Verb'),
+    ];
+    const progressMap = {
+      m1: { vocabId: 'm1', seenCount: 4, correctCount: 4, wrongCount: 0, streak: 4, lastReviewed: 1, status: 'mastered' as const },
+      l1: { vocabId: 'l1', seenCount: 2, correctCount: 1, wrongCount: 1, streak: 0, lastReviewed: 2, status: 'learning' as const },
+    };
+    const identityShuffle = <T>(items: readonly T[]) => [...items];
+
+    // Adaptive order: Still Learning -> New -> Mastered
+    const adaptive = selectSessionCards(entries, 0, 'adaptive', progressMap, identityShuffle);
+    expect(adaptive.map((e) => e.id)).toEqual(['l1', 'n1', 'm1']);
+
+    // Count limit = 2
+    const limited = selectSessionCards(entries, 2, 'adaptive', progressMap, identityShuffle);
+    expect(limited).toHaveLength(2);
+    expect(limited.map((e) => e.id)).toEqual(['l1', 'n1']);
+
+    // Pure random with count = 0 returns all items
+    const pureAll = selectSessionCards(entries, 0, 'pure', progressMap, identityShuffle);
+    expect(pureAll).toHaveLength(3);
   });
 
   it('resolves audio playback text queue for word, sentence, and both modes', () => {
@@ -75,7 +114,6 @@ describe('ProgressService mastery, multi-deck filter & audio mode', () => {
       '먹다',
       '점심에 비빔밥을 먹어요.',
     ]);
-    // Falls back gracefully when sentence is empty
     expect(resolveTextsForAudioMode('하나(한)', '', 'sentence')).toEqual(['하나']);
   });
 });

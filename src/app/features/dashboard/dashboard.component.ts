@@ -1,6 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { AudioReadMode, FilterScope, TextSizeOption } from '../../core/models/progress.model';
+import {
+  AudioReadMode,
+  FilterScope,
+  RandomnessMode,
+  StatusSubFilter,
+  TextSizeOption,
+} from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
 import { PwaInstallService } from '../../core/services/pwa-install.service';
 import { VocabDataService } from '../../core/services/vocab-data.service';
@@ -11,18 +17,20 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
   standalone: true,
   imports: [RouterLink, ProgressRingComponent],
   template: `
-    <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+    <div class="min-h-screen bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100">
       <!-- Top Bar -->
-      <header class="sticky top-0 z-20 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800">
+      <header class="sticky top-0 z-20 bg-[#f4f1ea]/95 dark:bg-[#131518]/95 backdrop-blur border-b border-[#d6d0c4] dark:border-[#2c313a]">
         <div class="max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div class="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold hangul text-base sm:text-lg shadow-sm">
+            <div class="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-sm bg-teal-700 dark:bg-teal-600 text-[#faf7f0] border border-teal-900/30 flex items-center justify-center font-bold hangul text-base sm:text-lg">
               한
             </div>
             <div class="min-w-0 flex items-center">
-              <span class="font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">HangulFlow</span>
-              <span class="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-medium shrink-0">
-                Korean 1A
+              <span class="font-bold text-sm sm:text-base tracking-tight uppercase text-stone-900 dark:text-stone-100 truncate">
+                HangulFlow
+              </span>
+              <span class="hidden sm:inline-block ml-2.5 text-[11px] font-mono px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-teal-800 dark:text-teal-300 font-semibold shrink-0">
+                1A · STUDY
               </span>
             </div>
           </div>
@@ -32,7 +40,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               <button
                 type="button"
                 (click)="pwaInstall.promptInstall()"
-                class="inline-flex items-center gap-1 px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer"
+                class="inline-flex items-center gap-1 px-2.5 h-[34px] sm:h-9 rounded-sm text-[12px] sm:text-xs font-semibold bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white transition cursor-pointer"
                 title="Install HangulFlow to your home screen"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5">
@@ -44,9 +52,9 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               </button>
             }
 
-            <!-- Text Size Selector (tablet/desktop inline; mobile uses Aa drawer or Settings) -->
+            <!-- Text Size Selector (tablet/desktop inline) -->
             <div
-              class="hidden md:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+              class="hidden md:inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5"
               title="Set page text size"
             >
               @for (sz of textSizes; track sz.value) {
@@ -55,8 +63,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   (click)="progress.setTextSize(sz.value)"
                   [class]="
                     progress.settings().textSize === sz.value
-                      ? 'px-2 py-1 rounded-lg text-xs font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 transition cursor-pointer'
-                      : 'px-2 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                      ? 'px-2 py-1 rounded-xs text-xs font-mono font-bold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                      : 'px-2 py-1 rounded-xs text-xs font-mono font-semibold text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
                   "
                 >
                   {{ sz.short }}
@@ -70,8 +78,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               (click)="showQuickControls.set(!showQuickControls())"
               [class]="
                 showQuickControls()
-                  ? 'md:hidden px-2 h-[34px] rounded-xl text-[12px] font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                  : 'md:hidden px-2 h-[34px] rounded-xl text-[12px] font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer'
+                  ? 'md:hidden px-2 h-[34px] rounded-sm text-[12px] font-mono font-semibold border border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 transition cursor-pointer'
+                  : 'md:hidden px-2 h-[34px] rounded-sm text-[12px] font-mono font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-300 transition cursor-pointer'
               "
               title="Text size & audio mode"
             >
@@ -80,7 +88,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
 
             <!-- Audio Read Mode Selector -->
             <div
-              class="hidden lg:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+              class="hidden lg:inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5"
               title="Choose what Korean audio speaks"
             >
               @for (mode of audioModes; track mode.value) {
@@ -89,8 +97,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   (click)="progress.setAudioReadMode(mode.value)"
                   [class]="
                     progress.settings().audioReadMode === mode.value
-                      ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer'
-                      : 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                      ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-xs text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
                   "
                 >
                   {{ mode.short }}
@@ -104,8 +112,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               (click)="progress.toggleRomanization()"
               [class]="
                 progress.settings().showRomanization
-                  ? 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                  : 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                  ? 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-sm text-[12px] sm:text-xs font-mono font-semibold border border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 transition cursor-pointer'
+                  : 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-sm text-[12px] sm:text-xs font-mono font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
               "
               title="Show or hide romanization globally"
             >
@@ -118,8 +126,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               (click)="progress.toggleAutoPlayAudio()"
               [class]="
                 progress.settings().autoPlayAudio
-                  ? 'inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                  : 'inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                  ? 'inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-sm text-[12px] sm:text-xs font-medium border border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 transition cursor-pointer'
+                  : 'inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-sm text-[12px] sm:text-xs font-medium border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
               "
               title="Toggle auto-play Korean pronunciation"
             >
@@ -134,7 +142,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             <button
               type="button"
               (click)="progress.toggleTheme()"
-              class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
+              class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-300 hover:border-teal-700 dark:hover:border-teal-400 transition cursor-pointer"
               title="Toggle Light / Dark Mode"
               aria-label="Toggle Light / Dark Mode"
             >
@@ -154,8 +162,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             <button
               type="button"
               (click)="showSettings.set(true)"
-              class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
-              title="Audio, Text Size, Meaning Help & CSV Settings"
+              class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-300 hover:border-teal-700 dark:hover:border-teal-400 transition cursor-pointer"
+              title="Study Preferences & CSV Settings"
               aria-label="Settings"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
@@ -166,21 +174,21 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
           </div>
         </div>
 
-        <!-- Mobile Quick Controls Drawer (Text Size + Audio Mode) -->
+        <!-- Mobile Quick Controls Drawer -->
         @if (showQuickControls()) {
-          <div class="md:hidden border-t border-slate-200/70 dark:border-slate-800 px-3 py-2 bg-white/95 dark:bg-slate-900/95">
+          <div class="md:hidden border-t border-[#d6d0c4] dark:border-[#2c313a] px-3 py-2 bg-[#fdfbf7] dark:bg-[#181b20]">
             <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
-                <span class="text-[11px] font-semibold text-slate-400">Text:</span>
-                <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5">
+                <span class="text-[11px] font-mono uppercase text-stone-500">Text:</span>
+                <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] p-0.5">
                   @for (sz of textSizes; track sz.value) {
                     <button
                       type="button"
                       (click)="progress.setTextSize(sz.value)"
                       [class]="
                         progress.settings().textSize === sz.value
-                          ? 'px-2 py-1 rounded-md text-[11px] font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 cursor-pointer'
-                          : 'px-2 py-1 rounded-md text-[11px] font-semibold text-slate-500 dark:text-slate-400 cursor-pointer'
+                          ? 'px-2 py-1 rounded-xs text-[11px] font-mono font-bold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 cursor-pointer'
+                          : 'px-2 py-1 rounded-xs text-[11px] font-mono font-semibold text-stone-500 dark:text-stone-400 cursor-pointer'
                       "
                     >
                       {{ sz.short }}
@@ -190,16 +198,16 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               </div>
 
               <div class="flex items-center gap-1.5">
-                <span class="text-[11px] font-semibold text-slate-400">Audio:</span>
-                <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5">
+                <span class="text-[11px] font-mono uppercase text-stone-500">Audio:</span>
+                <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] p-0.5">
                   @for (mode of audioModes; track mode.value) {
                     <button
                       type="button"
                       (click)="progress.setAudioReadMode(mode.value)"
                       [class]="
                         progress.settings().audioReadMode === mode.value
-                          ? 'px-2 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white cursor-pointer'
-                          : 'px-2 py-1 rounded-md text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer'
+                          ? 'px-2 py-1 rounded-xs text-[11px] font-semibold bg-teal-700 dark:bg-teal-600 text-white cursor-pointer'
+                          : 'px-2 py-1 rounded-xs text-[11px] font-medium text-stone-500 dark:text-stone-400 cursor-pointer'
                       "
                     >
                       {{ mode.short }}
@@ -212,88 +220,99 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
         }
       </header>
 
-      <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         @if (vocabData.isLoading()) {
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-10 text-center text-sm font-mono text-stone-500 dark:text-stone-400">
             Loading Korean 1A vocabulary dataset...
           </div>
         } @else if (vocabData.error()) {
-          <div class="rounded-2xl border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 p-6 text-rose-700 dark:text-rose-300 text-sm">
+          <div class="rounded-md border border-red-400 dark:border-red-500/40 bg-red-50 dark:bg-red-950/20 p-6 text-red-800 dark:text-red-300 text-sm">
             {{ vocabData.error() }}
           </div>
         } @else {
           <!-- Hero Mastery Section -->
           <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <!-- Prominent Verbs Learned Hero Card -->
-            <div class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 shadow-sm flex flex-col justify-between gap-5">
-              <div class="flex items-center justify-between gap-5">
+            <div class="lg:col-span-7 rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 flex flex-col justify-between gap-4">
+              <div class="flex items-center justify-between gap-4">
                 <div class="space-y-1.5">
-                  <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                  <div class="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
+                    <span class="w-2 h-2 bg-teal-700 dark:bg-teal-400"></span>
                     Verbs Mastery Tracker
                   </div>
-                  <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
                     {{ progress.verbsStats().mastered }}
-                    <span class="text-slate-400 dark:text-slate-500 font-medium text-xl">
-                      / {{ progress.verbsStats().total }} Verbs Mastered
+                    <span class="text-stone-400 dark:text-stone-500 font-medium text-xl">
+                      / {{ progress.verbsStats().total }} Mastered
                     </span>
                   </h2>
-                  <p class="text-sm text-slate-500 dark:text-slate-400">
-                    {{ progress.verbsStats().learning }} currently learning · Master a word with 3 correct answers &amp; 2+ streak.
-                  </p>
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono">
+                    <span class="text-amber-700 dark:text-amber-400 font-semibold">
+                      ● {{ progress.verbsStats().learning }} Still Learning
+                    </span>
+                    <span class="text-stone-500 dark:text-stone-400">
+                      ○ {{ progress.verbsStats().fresh }} New
+                    </span>
+                  </div>
                 </div>
 
-                <app-progress-ring [percentage]="progress.verbsStats().percentage" [size]="88" />
+                <app-progress-ring [percentage]="progress.verbsStats().percentage" [size]="86" />
               </div>
 
-              <div class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+              <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-[#e5dfd4] dark:border-[#2e343d]">
                 <button
                   type="button"
                   (click)="reviewUnmasteredVerbs('/play/match')"
-                  class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
+                  class="inline-flex items-center gap-2 px-4 py-2 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
                 >
-                  Review Unmastered Verbs
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
-                    <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
-                  </svg>
+                  Review Unmastered Verbs →
                 </button>
                 <button
                   type="button"
                   (click)="reviewUnmasteredVerbs('/play/conjugation')"
-                  class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-400 text-slate-700 dark:text-slate-200 text-sm font-semibold transition cursor-pointer"
+                  class="inline-flex items-center gap-2 px-4 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] hover:border-teal-700 dark:hover:border-teal-400 text-stone-800 dark:text-stone-200 text-xs sm:text-sm font-semibold transition cursor-pointer"
                 >
                   Conjugate Verbs
                 </button>
               </div>
             </div>
 
-            <!-- Secondary Trackers -->
+            <!-- Secondary Trackers (showing Mastered + Still Learning + New) -->
             <div class="lg:col-span-5 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
               @for (stat of secondaryStats(); track stat.label) {
-                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 px-5 py-4 shadow-sm flex flex-col justify-center">
-                  <div class="flex items-center justify-between text-sm mb-2">
-                    <span class="font-semibold text-slate-700 dark:text-slate-200">{{ stat.label }}</span>
-                    <span class="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {{ stat.mastered }} / {{ stat.total }}
+                <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] px-4 py-3.5 flex flex-col justify-center gap-1.5">
+                  <div class="flex items-center justify-between text-sm">
+                    <span class="font-semibold text-stone-800 dark:text-stone-200">{{ stat.label }}</span>
+                    <span class="font-mono text-xs font-semibold text-stone-600 dark:text-stone-300 tabular-nums">
+                      {{ stat.mastered }}/{{ stat.total }}
                     </span>
                   </div>
-                  <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-700/70 overflow-hidden">
+                  <!-- Dual-segment progress bar: Mastered (Teal) + Still Learning (Amber) -->
+                  <div class="h-2 rounded-xs bg-[#e7e1d6] dark:bg-[#2a3038] overflow-hidden flex">
                     <div
-                      class="h-full rounded-full bg-indigo-500 transition-all duration-500"
+                      class="h-full bg-teal-700 dark:bg-teal-500 transition-all duration-500"
                       [style.width.%]="stat.percentage"
                     ></div>
+                    <div
+                      class="h-full bg-amber-500 dark:bg-amber-400 transition-all duration-500"
+                      [style.width.%]="learningPercent(stat.learning, stat.total)"
+                    ></div>
+                  </div>
+                  <div class="flex items-center justify-between text-[11px] font-mono text-stone-500 dark:text-stone-400">
+                    <span class="text-amber-700 dark:text-amber-400">{{ stat.learning }} still learning</span>
+                    <span>{{ stat.fresh }} new</span>
                   </div>
                 </div>
               }
             </div>
           </section>
 
-          <!-- Multi-Deck Study Filter Bar -->
-          <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-5 shadow-sm space-y-4">
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1">
-                  Study Deck
+          <!-- Study Deck, Progress State, Count & Randomness Bar -->
+          <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mr-1.5">
+                  Deck Scope
                 </span>
 
                 @for (opt of scopeOptions; track opt.value) {
@@ -302,13 +321,18 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                     (click)="setScope(opt.value)"
                     [class]="
                       progress.activeFilter().scope === opt.value
-                        ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer'
-                        : 'px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer'
+                        ? 'px-2.5 py-1.5 rounded-sm text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
+                        : 'px-2.5 py-1.5 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-700 dark:text-stone-300 hover:border-teal-700 dark:hover:border-teal-400 transition cursor-pointer'
                     "
                   >
                     {{ opt.label }}
+                    @if (opt.value === 'learning' && progress.stillLearningCount() > 0) {
+                      <span class="ml-1 px-1.5 py-0.2 rounded-xs bg-amber-600 text-white text-[10px] font-mono">
+                        {{ progress.stillLearningCount() }}
+                      </span>
+                    }
                     @if (opt.value === 'missed' && progress.recentlyMissedCount() > 0) {
-                      <span class="ml-1 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px]">
+                      <span class="ml-1 px-1.5 py-0.2 rounded-xs bg-red-700 text-white text-[10px] font-mono">
                         {{ progress.recentlyMissedCount() }}
                       </span>
                     }
@@ -316,66 +340,118 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                 }
               </div>
 
-              <div class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span class="font-semibold text-indigo-600 dark:text-indigo-400">{{ filteredCount() }}</span>
-                words selected
+              <div class="text-xs font-mono text-stone-600 dark:text-stone-400 shrink-0 tabular-nums">
+                <span class="font-bold text-teal-800 dark:text-teal-300">{{ filteredCount() }}</span>
+                matching words
               </div>
             </div>
 
-            @if (progress.activeFilter().scope === 'category' || progress.activeFilter().scope === 'unmastered') {
-              <div class="pt-4 border-t border-slate-100 dark:border-slate-700/70 space-y-3">
+            <!-- Session Card Count & Randomness Controls -->
+            <div class="pt-3 border-t border-[#e5dfd4] dark:border-[#2e343d] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                  Cards / Session
+                </span>
+                <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-0.5">
+                  @for (cnt of cardCountOptions; track cnt.value) {
+                    <button
+                      type="button"
+                      (click)="progress.setSessionCardCount(cnt.value)"
+                      [class]="
+                        progress.settings().sessionCardCount === cnt.value
+                          ? 'px-2.5 py-1 rounded-xs text-xs font-mono font-bold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                          : 'px-2.5 py-1 rounded-xs text-xs font-mono font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
+                      "
+                    >
+                      {{ cnt.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                  Randomness
+                </span>
+                <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-0.5">
+                  @for (rm of randomnessOptions; track rm.value) {
+                    <button
+                      type="button"
+                      (click)="progress.setRandomnessMode(rm.value)"
+                      [title]="rm.description"
+                      [class]="
+                        progress.settings().randomnessMode === rm.value
+                          ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-amber-700 dark:bg-amber-600 text-white transition cursor-pointer'
+                          : 'px-2.5 py-1 rounded-xs text-xs font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
+                      "
+                    >
+                      {{ rm.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Multi-Deck Category + Status Selector -->
+            @if (showCategoryPicker()) {
+              <div class="pt-3 border-t border-[#e5dfd4] dark:border-[#2e343d] space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Select one or more decks to combine (leave all unselected for all categories):
+                  <span class="text-xs font-medium text-stone-600 dark:text-stone-400">
+                    Combine one or more categories (e.g., Adjective + Noun):
                   </span>
-                  <div class="flex items-center gap-3">
+                  <div class="flex flex-wrap items-center gap-2">
                     @if (progress.activeFilter().scope === 'category') {
-                      <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          [checked]="!!progress.activeFilter().unmasteredOnly"
-                          (change)="toggleUnmasteredOnly()"
-                          class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                        />
-                        Unmastered only
-                      </label>
+                      <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-0.5">
+                        @for (st of statusSubFilters; track st.value) {
+                          <button
+                            type="button"
+                            (click)="setStatusSubFilter(st.value)"
+                            [class]="
+                              (progress.activeFilter().statusFilter ?? 'all') === st.value
+                                ? 'px-2 py-0.5 rounded-xs text-[11px] font-semibold bg-teal-700 dark:bg-teal-600 text-white cursor-pointer'
+                                : 'px-2 py-0.5 rounded-xs text-[11px] font-medium text-stone-600 dark:text-stone-400 cursor-pointer'
+                            "
+                          >
+                            {{ st.label }}
+                          </button>
+                        }
+                      </div>
                     }
                     @if (progress.activeFilter().categories.length > 0) {
                       <button
                         type="button"
                         (click)="clearCategorySelection()"
-                        class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-300 hover:underline cursor-pointer"
                       >
-                        Clear selection
+                        Clear
                       </button>
                     }
                   </div>
                 </div>
 
                 <!-- Multi-Select Category Chips -->
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap gap-1.5">
                   @for (cat of vocabData.categories(); track cat.name) {
                     <button
                       type="button"
                       (click)="toggleCategory(cat.name)"
                       [class]="
                         isCategorySelected(cat.name)
-                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 transition cursor-pointer'
-                          : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer'
+                          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-semibold border border-teal-700 dark:border-teal-400 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 transition cursor-pointer'
+                          : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-medium border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-700 dark:text-stone-300 hover:border-teal-700 transition cursor-pointer'
                       "
                     >
-                      <span>{{ isCategorySelected(cat.name) ? '✓' : '+' }}</span>
+                      <span class="font-mono">{{ isCategorySelected(cat.name) ? '✓' : '+' }}</span>
                       <span>{{ cat.name }}</span>
-                      <span class="text-[11px] opacity-70">({{ cat.count }})</span>
+                      <span class="text-[11px] font-mono opacity-70">({{ cat.count }})</span>
                     </button>
                   }
                 </div>
 
-                <!-- Optional Subcategory Chips when categories are selected -->
                 @if (availableSubcategories().length > 0) {
-                  <div class="pt-2 space-y-1.5">
-                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      Filter by Subcategory (optional)
+                  <div class="pt-1 space-y-1.5">
+                    <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                      Subcategories (optional)
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       @for (sub of availableSubcategories(); track sub) {
@@ -384,8 +460,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                           (click)="toggleSubcategory(sub)"
                           [class]="
                             isSubcategorySelected(sub)
-                              ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-emerald-500 bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 transition cursor-pointer'
-                              : 'px-2.5 py-1 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 hover:border-emerald-400 transition cursor-pointer'
+                              ? 'px-2.5 py-1 rounded-sm text-[11px] font-semibold border border-amber-700 dark:border-amber-400 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 transition cursor-pointer'
+                              : 'px-2.5 py-1 rounded-sm text-[11px] font-medium border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#131518] text-stone-600 dark:text-stone-400 hover:border-amber-600 transition cursor-pointer'
                           "
                         >
                           {{ sub }}
@@ -399,70 +475,72 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
           </section>
 
           <!-- 5 Learning Modes -->
-          <section class="space-y-4">
+          <section class="space-y-3">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Study Modes
+              <h2 class="text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Practice Modules
               </h2>
-              <span class="text-xs text-slate-400 dark:text-slate-500">Keyboard shortcuts enabled inside every mode</span>
+              <span class="text-xs font-mono text-stone-500 dark:text-stone-400">
+                {{ effectiveCountLabel() }} · {{ activeRandomnessLabel() }}
+              </span>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <!-- Game 1: Quick Match -->
               <a
                 routerLink="/play/match"
-                class="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-500 transition flex flex-col justify-between gap-4"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
               >
                 <div>
                   <div class="flex items-center justify-between mb-3">
-                    <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-teal-800 dark:text-teal-400">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
                         <rect width="7" height="7" x="3" y="3" rx="1" />
                         <rect width="7" height="7" x="14" y="3" rx="1" />
                         <rect width="7" height="7" x="14" y="14" rx="1" />
                         <rect width="7" height="7" x="3" y="14" rx="1" />
                       </svg>
                     </span>
-                    <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
-                      Quizlet Learn
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                      01 · Match
                     </span>
                   </div>
-                  <h3 class="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                  <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
                     4-Option Quick Match
                   </h3>
-                  <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Smart distractors from the same category, instant TTS audio, and KR↔EN direction toggle.
+                  <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
+                    Smart distractors from the same category, Korean TTS audio, and KR↔EN direction toggle.
                   </p>
                 </div>
-                <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
-                  Start round <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
+                  Launch session <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
 
               <!-- Game 2: Sentence Organizer -->
               <a
                 routerLink="/play/sentences"
-                class="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-500 transition flex flex-col justify-between gap-4"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
               >
                 <div>
                   <div class="flex items-center justify-between mb-3">
-                    <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-emerald-700 dark:text-emerald-400">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
                         <path d="M4 7h16" /><path d="M4 12h10" /><path d="M4 17h14" />
                       </svg>
                     </span>
-                    <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                      Hover Help Toggle
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                      02 · Syntax
                     </span>
                   </div>
-                  <h3 class="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                  <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
                     Sentence Organizer
                   </h3>
-                  <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Arrange Korean word tiles from English prompts, with toggleable morpheme &amp; particle hover help.
+                  <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
+                    Construct Korean sentences from word tiles, with toggleable morpheme &amp; particle hover help.
                   </p>
                 </div>
-                <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
+                <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
                   Build sentences <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
@@ -470,55 +548,55 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               <!-- Game 3: Conjugation Forge -->
               <a
                 routerLink="/play/conjugation"
-                class="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-500 transition flex flex-col justify-between gap-4"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
               >
                 <div>
                   <div class="flex items-center justify-between mb-3">
-                    <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-amber-700 dark:text-amber-400">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
                         <path d="m18 16 4-4-4-4" /><path d="m6 8-4 4 4 4" /><path d="m14.5 4-5 16" />
                       </svg>
                     </span>
-                    <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                      아/어요 · 았/었어요
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                      03 · 아/어요
                     </span>
                   </div>
-                  <h3 class="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                  <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
                     Conjugation Forge
                   </h3>
-                  <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Master all 61 verbs &amp; adjectives with irregular rule badges (ㅂ, ㄷ, ㅡ, 르, ㅎ) and Hangul typing.
+                  <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
+                    Drill all 61 verbs &amp; adjectives with irregular rule tags (ㅂ, ㄷ, ㅡ, 르, ㅎ) and Hangul typing.
                   </p>
                 </div>
-                <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
-                  Forge conjugations <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
+                  Forge forms <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
 
               <!-- Game 4: Numbers & Counters Lab -->
               <a
                 routerLink="/play/numbers"
-                class="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-500 transition flex flex-col justify-between gap-4"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
               >
                 <div>
                   <div class="flex items-center justify-between mb-3">
-                    <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-teal-800 dark:text-teal-400">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
                         <line x1="4" x2="20" y1="9" y2="9" /><line x1="4" x2="20" y1="15" y2="15" /><line x1="10" x2="8" y1="3" y2="21" /><line x1="16" x2="14" y1="3" y2="21" />
                       </svg>
                     </span>
-                    <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300">
-                      4 Mini-Drills
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                      04 · Numeracy
                     </span>
                   </div>
-                  <h3 class="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                  <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
                     Numbers &amp; Counters Lab
                   </h3>
-                  <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
                     Native vs. Sino classifier, counter matching, 한/두/세/네/스무 shortened forms, and real-life phrases.
                   </p>
                 </div>
-                <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
+                <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
                   Enter lab <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
@@ -526,30 +604,30 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               <!-- Game 5: Classic Flashcards -->
               <a
                 routerLink="/play/flashcards"
-                class="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 shadow-sm hover:border-indigo-400 dark:hover:border-indigo-500 transition flex flex-col justify-between gap-4 md:col-span-2 lg:col-span-2"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4 md:col-span-2 lg:col-span-2"
               >
                 <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div>
                     <div class="flex items-center gap-2 mb-3">
-                      <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+                      <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-amber-700 dark:text-amber-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
                           <rect width="18" height="14" x="3" y="5" rx="2" />
                           <path d="M3 10h18" />
                         </svg>
                       </span>
-                      <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">
-                        3D Flip · Space &amp; Arrows
+                      <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                        05 · 3D Flip Deck
                       </span>
                     </div>
-                    <h3 class="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
-                      Classic Quizlet Flashcards
+                    <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
+                      Classic Flashcards
                     </h3>
-                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
-                      Distraction-free 3D flip cards with Spacebar flip, Left/Right self-grading, instant pronunciation, and present/past polite previews on verb &amp; adjective backs.
+                    <p class="text-sm text-stone-600 dark:text-stone-400 mt-1 max-w-xl">
+                      Formal 3D flip cards with zero-peek advance, Spacebar flip, Left/Right self-grading (Still Learning vs. Know It), and present/past polite previews.
                     </p>
                   </div>
                 </div>
-                <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
+                <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
                   Open deck <span class="group-hover:translate-x-0.5 transition-transform">→</span>
                 </div>
               </a>
@@ -561,38 +639,87 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
       <!-- Settings / Preferences & CSV Import Modal -->
       @if (showSettings()) {
         <div
-          class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           (click)="showSettings.set(false)"
         >
           <div
-            class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-2xl space-y-5 animate-pop"
+            class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-md border border-[#c8c1b4] dark:border-[#3c4350] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 shadow-2xl space-y-5 animate-pop"
             (click)="$event.stopPropagation()"
           >
-            <div class="flex items-center justify-between">
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Study Settings &amp; CSV Deck</h3>
+            <div class="flex items-center justify-between pb-2 border-b border-[#e5dfd4] dark:border-[#2e343d]">
+              <h3 class="text-base font-bold uppercase tracking-wide text-stone-900 dark:text-stone-100">
+                Study Preferences
+              </h3>
               <button
                 type="button"
                 (click)="showSettings.set(false)"
-                class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                class="text-stone-500 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
+            <!-- Cards Per Session -->
+            <div class="space-y-2">
+              <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Cards Per Session
+              </label>
+              <div class="grid grid-cols-5 gap-1.5">
+                @for (cnt of cardCountOptions; track cnt.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setSessionCardCount(cnt.value)"
+                    [class]="
+                      progress.settings().sessionCardCount === cnt.value
+                        ? 'py-2 rounded-sm text-xs font-mono font-bold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 cursor-pointer'
+                        : 'py-2 rounded-sm text-xs font-mono font-semibold border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300 cursor-pointer'
+                    "
+                  >
+                    {{ cnt.label }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Randomness Mode -->
+            <div class="space-y-2">
+              <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Deck Order &amp; Randomness
+              </label>
+              <div class="grid grid-cols-3 gap-1.5">
+                @for (rm of randomnessOptions; track rm.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setRandomnessMode(rm.value)"
+                    [class]="
+                      progress.settings().randomnessMode === rm.value
+                        ? 'py-2 px-2 rounded-sm text-xs font-semibold bg-amber-700 dark:bg-amber-600 text-white cursor-pointer'
+                        : 'py-2 px-2 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300 cursor-pointer'
+                    "
+                  >
+                    {{ rm.label }}
+                  </button>
+                }
+              </div>
+              <p class="text-[11px] text-stone-500 dark:text-stone-400">
+                {{ activeRandomnessDesc() }}
+              </p>
+            </div>
+
             <!-- Audio Read Mode -->
             <div class="space-y-2">
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Korean Audio Reads (All Modes)
+              <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Korean Audio Reads
               </label>
-              <div class="grid grid-cols-3 gap-2">
+              <div class="grid grid-cols-3 gap-1.5">
                 @for (mode of audioModes; track mode.value) {
                   <button
                     type="button"
                     (click)="progress.setAudioReadMode(mode.value)"
                     [class]="
                       progress.settings().audioReadMode === mode.value
-                        ? 'py-2 px-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white cursor-pointer'
-                        : 'py-2 px-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-400 cursor-pointer'
+                        ? 'py-2 px-2 rounded-sm text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white cursor-pointer'
+                        : 'py-2 px-2 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300 cursor-pointer'
                     "
                   >
                     {{ mode.label }}
@@ -603,18 +730,18 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
 
             <!-- Page Text Size -->
             <div class="space-y-2">
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
                 Page Text Size
               </label>
-              <div class="grid grid-cols-4 gap-2">
+              <div class="grid grid-cols-4 gap-1.5">
                 @for (sz of textSizes; track sz.value) {
                   <button
                     type="button"
                     (click)="progress.setTextSize(sz.value)"
                     [class]="
                       progress.settings().textSize === sz.value
-                        ? 'py-2 px-2 rounded-xl text-xs font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 cursor-pointer'
-                        : 'py-2 px-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-400 cursor-pointer'
+                        ? 'py-2 px-2 rounded-sm text-xs font-semibold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 cursor-pointer'
+                        : 'py-2 px-2 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300 cursor-pointer'
                     "
                   >
                     {{ sz.label }}
@@ -624,10 +751,10 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             </div>
 
             <!-- Sentence Meaning Help Toggle -->
-            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+            <div class="flex items-center justify-between gap-3 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] px-3.5 py-3">
               <div>
-                <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">Sentence Meaning Help</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400">
+                <div class="text-sm font-semibold text-stone-800 dark:text-stone-100">Sentence Meaning Help</div>
+                <div class="text-xs text-stone-500 dark:text-stone-400">
                   Show hover/tap word &amp; particle tooltips in Sentence Organizer
                 </div>
               </div>
@@ -636,52 +763,52 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                 (click)="progress.toggleSentenceMeaningHelp()"
                 [class]="
                   progress.settings().sentenceMeaningHelp
-                    ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white cursor-pointer shrink-0'
-                    : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer shrink-0'
+                    ? 'px-3 py-1.5 rounded-sm text-xs font-semibold bg-teal-700 text-white cursor-pointer shrink-0'
+                    : 'px-3 py-1.5 rounded-sm text-xs font-semibold bg-stone-200 dark:bg-stone-700 text-stone-700 dark:text-stone-300 cursor-pointer shrink-0'
                 "
               >
                 {{ progress.settings().sentenceMeaningHelp ? 'On' : 'Off' }}
               </button>
             </div>
 
-            <!-- Deck Info -->
-            <div class="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 space-y-2 text-sm">
+            <!-- Deck Info & CSV Import -->
+            <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#2e343d] p-3.5 space-y-1.5 text-sm">
               <div class="flex justify-between">
-                <span class="text-slate-500 dark:text-slate-400">Active Deck</span>
-                <span class="font-semibold">{{ vocabData.entries().length }} words</span>
+                <span class="text-stone-500 dark:text-stone-400">Active Deck</span>
+                <span class="font-mono font-semibold">{{ vocabData.entries().length }} words</span>
               </div>
               <div class="flex justify-between">
-                <span class="text-slate-500 dark:text-slate-400">Source</span>
-                <span class="font-medium text-indigo-600 dark:text-indigo-400">
+                <span class="text-stone-500 dark:text-stone-400">Source</span>
+                <span class="font-medium text-teal-800 dark:text-teal-300">
                   {{ vocabData.isCustomCsv() ? 'Custom Imported CSV' : 'Built-in Korean 1A CSV' }}
                 </span>
               </div>
             </div>
 
             <div class="space-y-2">
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
                 Import Updated CSV (saved locally)
               </label>
               <input
                 type="file"
                 accept=".csv,text/csv"
                 (change)="onCsvFileSelected($event)"
-                class="block w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 dark:file:bg-indigo-500/20 file:text-indigo-700 dark:file:text-indigo-300 hover:file:bg-indigo-100 cursor-pointer"
+                class="block w-full text-xs text-stone-500 dark:text-stone-400 file:mr-3 file:py-2 file:px-3 file:rounded-sm file:border-0 file:text-xs file:font-semibold file:bg-teal-700/10 file:text-teal-800 dark:file:text-teal-300 hover:file:bg-teal-700/20 cursor-pointer"
               />
               @if (importFeedback()) {
-                <p class="text-xs text-emerald-600 dark:text-emerald-400">{{ importFeedback() }}</p>
+                <p class="text-xs text-emerald-700 dark:text-emerald-400">{{ importFeedback() }}</p>
               }
               @if (importError()) {
-                <p class="text-xs text-rose-600 dark:text-rose-400">{{ importError() }}</p>
+                <p class="text-xs text-red-700 dark:text-red-400">{{ importError() }}</p>
               }
             </div>
 
-            <div class="flex flex-col gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+            <div class="flex flex-col gap-2 pt-2 border-t border-[#e5dfd4] dark:border-[#2e343d]">
               @if (vocabData.isCustomCsv()) {
                 <button
                   type="button"
                   (click)="onResetCsv()"
-                  class="w-full py-2 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer"
+                  class="w-full py-2 px-4 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-[#ebe6dc] dark:hover:bg-[#252a32] cursor-pointer"
                 >
                   Restore Built-in Korean 1A CSV
                 </button>
@@ -691,7 +818,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                 <button
                   type="button"
                   (click)="confirmResetProgress.set(true)"
-                  class="w-full py-2 px-4 rounded-xl border border-rose-200 dark:border-rose-500/30 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
+                  class="w-full py-2 px-4 rounded-sm border border-red-300 dark:border-red-500/30 text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
                 >
                   Reset Mastery Progress
                 </button>
@@ -700,14 +827,14 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   <button
                     type="button"
                     (click)="onConfirmResetProgress()"
-                    class="flex-1 py-2 px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                    class="flex-1 py-2 px-3 rounded-sm bg-red-700 text-white text-xs font-semibold cursor-pointer"
                   >
                     Confirm Reset
                   </button>
                   <button
                     type="button"
                     (click)="confirmResetProgress.set(false)"
-                    class="flex-1 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                    class="flex-1 py-2 px-3 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-semibold cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -734,9 +861,44 @@ export class DashboardComponent {
 
   protected readonly scopeOptions: { value: FilterScope; label: string }[] = [
     { value: 'all', label: 'All (374)' },
-    { value: 'category', label: 'Multi-Deck Categories' },
-    { value: 'unmastered', label: 'Unmastered Only' },
-    { value: 'missed', label: 'Missed Recently' },
+    { value: 'category', label: 'Multi-Deck' },
+    { value: 'learning', label: 'Still Learning' },
+    { value: 'new', label: 'New Only' },
+    { value: 'unmastered', label: 'Unmastered' },
+    { value: 'missed', label: 'Missed' },
+  ];
+
+  protected readonly statusSubFilters: { value: StatusSubFilter; label: string }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'learning', label: 'Still Learning' },
+    { value: 'new', label: 'New' },
+    { value: 'unmastered', label: 'Unmastered' },
+  ];
+
+  protected readonly cardCountOptions: { value: number; label: string }[] = [
+    { value: 10, label: '10' },
+    { value: 15, label: '15' },
+    { value: 20, label: '20' },
+    { value: 30, label: '30' },
+    { value: 0, label: 'All' },
+  ];
+
+  protected readonly randomnessOptions: { value: RandomnessMode; label: string; description: string }[] = [
+    {
+      value: 'adaptive',
+      label: 'Adaptive',
+      description: 'Prioritizes Still Learning & missed words first, then New, then Mastered.',
+    },
+    {
+      value: 'balanced',
+      label: 'Balanced',
+      description: 'Weighted random mix favoring Still Learning & New cards.',
+    },
+    {
+      value: 'pure',
+      label: 'Pure Random',
+      description: 'Uniform random shuffle across the entire selected deck.',
+    },
   ];
 
   protected readonly audioModes: { value: AudioReadMode; label: string; short: string }[] = [
@@ -758,6 +920,11 @@ export class DashboardComponent {
     this.progress.totalStats(),
   ]);
 
+  protected readonly showCategoryPicker = computed(() => {
+    const scope = this.progress.activeFilter().scope;
+    return scope === 'category' || scope === 'learning' || scope === 'new' || scope === 'unmastered';
+  });
+
   protected readonly availableSubcategories = computed(() => {
     const selectedCats = this.progress.activeFilter().categories;
     if (selectedCats.length === 0) return [];
@@ -775,14 +942,44 @@ export class DashboardComponent {
     () => this.progress.filterEntries(this.vocabData.entries()).length
   );
 
+  protected readonly effectiveCountLabel = computed(() => {
+    const cnt = this.progress.settings().sessionCardCount;
+    return cnt > 0 ? `${cnt} cards` : 'All cards';
+  });
+
+  protected readonly activeRandomnessLabel = computed(() => {
+    const mode = this.progress.settings().randomnessMode;
+    return this.randomnessOptions.find((r) => r.value === mode)?.label ?? 'Balanced';
+  });
+
+  protected readonly activeRandomnessDesc = computed(() => {
+    const mode = this.progress.settings().randomnessMode;
+    return this.randomnessOptions.find((r) => r.value === mode)?.description ?? '';
+  });
+
+  learningPercent(learning: number, total: number): number {
+    return total > 0 ? Math.round((learning / total) * 100) : 0;
+  }
+
   setScope(scope: FilterScope): void {
     const prev = this.progress.activeFilter();
-    const keepCats = scope === 'category' || scope === 'unmastered';
+    const keepCats =
+      scope === 'category' || scope === 'learning' || scope === 'new' || scope === 'unmastered';
     this.progress.setFilter({
       scope,
       categories: keepCats ? prev.categories : [],
       subcategories: keepCats ? prev.subcategories : [],
-      unmasteredOnly: scope === 'category' ? prev.unmasteredOnly : false,
+      statusFilter: scope === 'category' ? (prev.statusFilter ?? 'all') : 'all',
+      unmasteredOnly: false,
+    });
+  }
+
+  setStatusSubFilter(statusFilter: StatusSubFilter): void {
+    const prev = this.progress.activeFilter();
+    this.progress.setFilter({
+      ...prev,
+      statusFilter,
+      unmasteredOnly: statusFilter === 'unmastered',
     });
   }
 
@@ -799,7 +996,6 @@ export class DashboardComponent {
     const exists = prev.categories.includes(cat);
     const categories = exists ? prev.categories.filter((c) => c !== cat) : [...prev.categories, cat];
 
-    // Prune subcategories that belong to deselected categories
     const map = this.vocabData.subcategoriesByCategory();
     const validSubs = new Set<string>();
     for (const c of categories) {
@@ -823,11 +1019,6 @@ export class DashboardComponent {
     this.progress.setFilter({ ...prev, subcategories });
   }
 
-  toggleUnmasteredOnly(): void {
-    const prev = this.progress.activeFilter();
-    this.progress.setFilter({ ...prev, unmasteredOnly: !prev.unmasteredOnly });
-  }
-
   clearCategorySelection(): void {
     const prev = this.progress.activeFilter();
     this.progress.setFilter({ ...prev, categories: [], subcategories: [] });
@@ -838,6 +1029,7 @@ export class DashboardComponent {
       scope: 'unmastered',
       categories: ['Verb'],
       subcategories: [],
+      statusFilter: 'unmastered',
       unmasteredOnly: true,
     });
     void this.router.navigateByUrl(targetRoute);

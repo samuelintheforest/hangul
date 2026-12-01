@@ -12,7 +12,7 @@ import { Component, computed, input } from '@angular/core';
           [attr.r]="radius()"
           fill="transparent"
           [attr.stroke-width]="strokeWidth()"
-          class="stroke-slate-200 dark:stroke-slate-700/80"
+          class="stroke-[#dfd9cd] dark:stroke-[#2e343d]"
         />
         <circle
           [attr.cx]="center()"
@@ -20,14 +20,16 @@ import { Component, computed, input } from '@angular/core';
           [attr.r]="radius()"
           fill="transparent"
           [attr.stroke-width]="strokeWidth()"
-          stroke-linecap="round"
+          stroke-linecap="butt"
           [attr.stroke-dasharray]="circumference()"
           [attr.stroke-dashoffset]="dashOffset()"
-          class="stroke-indigo-600 dark:stroke-indigo-400 transition-all duration-500 ease-out"
+          class="stroke-teal-700 dark:stroke-teal-400 transition-all duration-500 ease-out"
         />
       </svg>
       <div class="absolute inset-0 flex flex-col items-center justify-center">
-        <span class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{{ percentage() }}%</span>
+        <span class="text-lg font-mono font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
+          {{ percentage() }}%
+        </span>
       </div>
     </div>
   `,

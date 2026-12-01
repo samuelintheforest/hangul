@@ -2,7 +2,7 @@ import { Component, HostListener, computed, effect, inject, signal } from '@angu
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
-import { ProgressService } from '../../../core/services/progress.service';
+import { ProgressService, getStatusLabel } from '../../../core/services/progress.service';
 import { SpeechService } from '../../../core/services/speech.service';
 import { VocabDataService } from '../../../core/services/vocab-data.service';
 import { AudioButtonComponent } from '../../../shared/components/audio-button.component';
@@ -17,14 +17,12 @@ interface MatchQuestion {
   options: VocabEntry[];
 }
 
-const ROUND_SIZE = 15;
-
 @Component({
   selector: 'app-multiple-choice',
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
   template: `
-    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
+    <div class="h-dvh max-h-dvh bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100 flex flex-col overflow-hidden">
       <app-study-header
         title="4-Option Quick Match"
         [currentIndex]="currentIndex()"
@@ -42,176 +40,181 @@ const ROUND_SIZE = 15;
           />
         } @else if (currentQuestion(); as q) {
           <div class="my-auto w-full flex flex-col gap-3">
-          <!-- Mode Direction Selector -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-1">
-              @for (dir of directions; track dir.value) {
-                <button
-                  type="button"
-                  (click)="setDirection(dir.value)"
-                  [class]="
-                    direction() === dir.value
-                      ? 'px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer'
-                      : 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
-                  "
-                >
-                  {{ dir.label }}
-                </button>
-              }
-            </div>
-
-            <div class="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-              <span>Keys: 1–4 choose · R audio · H hint</span>
-            </div>
-          </div>
-
-          <!-- Prompt Card -->
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-6 shadow-sm">
-            <div class="flex items-center justify-between gap-2 mb-3 sm:mb-5">
-              <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
-                {{ q.target.category }} · {{ q.target.subcategory }}
-              </span>
-
-              <div class="flex items-center gap-2">
-                @if (!answered()) {
+            <!-- Mode Direction Selector -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
+                @for (dir of directions; track dir.value) {
                   <button
                     type="button"
-                    (click)="showHint.set(!showHint())"
-                    class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition cursor-pointer"
+                    (click)="setDirection(dir.value)"
+                    [class]="
+                      direction() === dir.value
+                        ? 'px-3 py-1 rounded-xs text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
+                        : 'px-3 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
+                    "
                   >
-                    Hint (H)
+                    {{ dir.label }}
                   </button>
                 }
-                @if (q.direction === 'kr-en' || answered()) {
-                  <app-audio-button
-                    [text]="q.target.baseKorean || q.target.korean"
-                    [sentenceText]="answered() ? q.target.exampleKo : ''"
-                    [useAudioMode]="answered()"
-                    size="sm"
-                  />
-                }
+              </div>
+
+              <div class="hidden sm:flex items-center gap-2 text-xs font-mono text-stone-500 dark:text-stone-400">
+                <span>Keys: 1–4 choose · R audio · H hint</span>
               </div>
             </div>
 
-            <div class="text-center py-2 sm:py-3 space-y-1.5">
-              @if (q.direction === 'kr-en') {
-                <div class="hangul text-3xl sm:text-5xl font-bold text-slate-900 dark:text-white tracking-tight">
-                  {{ q.target.korean }}
-                </div>
-                @if (progress.settings().showRomanization && q.target.romanization) {
-                  <div class="text-sm font-mono text-slate-400 dark:text-slate-500">
-                    [{{ q.target.romanization }}]
-                  </div>
-                }
-                @if (q.target.presentPolite) {
-                  <div class="hangul text-sm text-indigo-600 dark:text-indigo-400 font-medium">
-                    Present: {{ q.target.presentPolite }}
-                  </div>
-                }
-              } @else {
-                <div class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white leading-snug">
-                  {{ q.target.english }}
-                </div>
-              }
-
-              @if (showHint() && !answered()) {
-                <div class="mt-3 inline-block px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 animate-pop">
-                  @if (q.direction === 'kr-en') {
-                    Starts with "{{ q.target.english.charAt(0) }}" · {{ q.target.english.length }} chars
-                  } @else {
-                    Starts with "{{ (q.target.baseKorean || q.target.korean).charAt(0) }}"
-                    @if (q.target.romanization) {
-                      · [{{ q.target.romanization }}]
-                    }
-                  }
-                </div>
-              }
-            </div>
-
-            <!-- 4 Option Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-4 sm:mt-6">
-              @for (opt of q.options; track opt.id; let i = $index) {
-                <button
-                  type="button"
-                  [disabled]="answered()"
-                  (click)="selectOption(opt)"
-                  [class]="optionCardClass(opt, q)"
-                >
-                  <span
-                    class="inline-flex items-center justify-center w-6 h-6 rounded-lg text-xs font-mono font-bold shrink-0 border"
-                    [class]="optionBadgeClass(opt, q)"
-                  >
-                    {{ i + 1 }}
+            <!-- Prompt Card -->
+            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6">
+              <div class="flex items-center justify-between gap-2 mb-3 sm:mb-5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-700 dark:text-stone-300">
+                    {{ q.target.category }} · {{ q.target.subcategory }}
                   </span>
+                  <span [class]="statusBadgeClass(q.target.id)">
+                    {{ statusLabel(q.target.id) }}
+                  </span>
+                </div>
 
-                  <div class="min-w-0 text-left">
-                    @if (q.direction === 'kr-en') {
-                      <div class="text-sm font-semibold leading-snug">{{ opt.english }}</div>
-                    } @else {
-                      <div class="hangul text-lg font-bold leading-snug">{{ opt.korean }}</div>
-                      @if (progress.settings().showRomanization && opt.romanization) {
-                        <div class="text-xs font-mono opacity-70">[{{ opt.romanization }}]</div>
-                      }
-                    }
-                  </div>
-                </button>
-              }
-            </div>
-
-            <!-- Feedback + Example Sentence -->
-            @if (answered()) {
-              <div
-                class="mt-6 rounded-xl border p-4 animate-pop"
-                [class]="
-                  isCorrect()
-                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10'
-                    : 'border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10'
-                "
-              >
-                <div class="flex items-start justify-between gap-3">
-                  <div class="space-y-1 min-w-0">
-                    <div
-                      class="text-xs font-bold uppercase tracking-wider"
-                      [class]="isCorrect() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'"
+                <div class="flex items-center gap-2">
+                  @if (!answered()) {
+                    <button
+                      type="button"
+                      (click)="showHint.set(!showHint())"
+                      class="px-2.5 py-1 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-mono font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer"
                     >
-                      {{ isCorrect() ? 'Correct!' : 'Incorrect' }}
-                    </div>
-                    @if (q.target.exampleKo) {
-                      <p class="hangul text-base font-semibold text-slate-900 dark:text-white">
-                        {{ q.target.exampleKo }}
-                      </p>
-                      <p class="text-xs text-slate-600 dark:text-slate-300">
-                        {{ q.target.exampleEn }}
-                      </p>
-                    }
-                  </div>
-
-                  @if (q.target.exampleKo) {
+                      Hint (H)
+                    </button>
+                  }
+                  @if (q.direction === 'kr-en' || answered()) {
                     <app-audio-button
                       [text]="q.target.baseKorean || q.target.korean"
-                      [sentenceText]="q.target.exampleKo"
-                      [useAudioMode]="true"
+                      [sentenceText]="answered() ? q.target.exampleKo : ''"
+                      [useAudioMode]="answered()"
                       size="sm"
                     />
                   }
                 </div>
+              </div>
 
-                <div class="mt-3 sm:mt-4 flex justify-end">
+              <div class="text-center py-2 sm:py-3 space-y-1.5">
+                @if (q.direction === 'kr-en') {
+                  <div class="hangul text-3xl sm:text-5xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">
+                    {{ q.target.korean }}
+                  </div>
+                  @if (progress.settings().showRomanization && q.target.romanization) {
+                    <div class="text-sm font-mono text-stone-500 dark:text-stone-400">
+                      [{{ q.target.romanization }}]
+                    </div>
+                  }
+                  @if (q.target.presentPolite) {
+                    <div class="hangul text-sm text-teal-800 dark:text-teal-300 font-semibold">
+                      Present: {{ q.target.presentPolite }}
+                    </div>
+                  }
+                } @else {
+                  <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100 leading-snug">
+                    {{ q.target.english }}
+                  </div>
+                }
+
+                @if (showHint() && !answered()) {
+                  <div class="mt-3 inline-block px-3 py-1.5 rounded-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-500/40 text-xs text-amber-800 dark:text-amber-300 animate-pop">
+                    @if (q.direction === 'kr-en') {
+                      Starts with "{{ q.target.english.charAt(0) }}" · {{ q.target.english.length }} chars
+                    } @else {
+                      Starts with "{{ (q.target.baseKorean || q.target.korean).charAt(0) }}"
+                      @if (q.target.romanization) {
+                        · [{{ q.target.romanization }}]
+                      }
+                    }
+                  </div>
+                }
+              </div>
+
+              <!-- 4 Option Cards -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-4 sm:mt-6">
+                @for (opt of q.options; track opt.id; let i = $index) {
                   <button
                     type="button"
-                    (click)="nextQuestion()"
-                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
+                    [disabled]="answered()"
+                    (click)="selectOption(opt)"
+                    [class]="optionCardClass(opt, q)"
                   >
-                    {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
+                    <span
+                      class="inline-flex items-center justify-center w-6 h-6 rounded-xs text-xs font-mono font-bold shrink-0 border"
+                      [class]="optionBadgeClass(opt, q)"
+                    >
+                      {{ i + 1 }}
+                    </span>
+
+                    <div class="min-w-0 text-left">
+                      @if (q.direction === 'kr-en') {
+                        <div class="text-sm font-semibold leading-snug">{{ opt.english }}</div>
+                      } @else {
+                        <div class="hangul text-lg font-bold leading-snug">{{ opt.korean }}</div>
+                        @if (progress.settings().showRomanization && opt.romanization) {
+                          <div class="text-xs font-mono opacity-70">[{{ opt.romanization }}]</div>
+                        }
+                      }
+                    </div>
                   </button>
-                </div>
+                }
               </div>
-            }
-          </div>
+
+              <!-- Feedback + Example Sentence -->
+              @if (answered()) {
+                <div
+                  class="mt-4 sm:mt-5 rounded-sm border p-4 animate-pop"
+                  [class]="
+                    isCorrect()
+                      ? 'border-emerald-400 dark:border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/20'
+                      : 'border-red-400 dark:border-red-500/40 bg-red-50/70 dark:bg-red-950/20'
+                  "
+                >
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                      <div
+                        class="text-xs font-mono font-bold uppercase tracking-wider"
+                        [class]="isCorrect() ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'"
+                      >
+                        {{ isCorrect() ? 'Correct' : 'Incorrect' }}
+                      </div>
+                      @if (q.target.exampleKo) {
+                        <p class="hangul text-base font-semibold text-stone-900 dark:text-stone-100">
+                          {{ q.target.exampleKo }}
+                        </p>
+                        <p class="text-xs text-stone-600 dark:text-stone-300">
+                          {{ q.target.exampleEn }}
+                        </p>
+                      }
+                    </div>
+
+                    @if (q.target.exampleKo) {
+                      <app-audio-button
+                        [text]="q.target.baseKorean || q.target.korean"
+                        [sentenceText]="q.target.exampleKo"
+                        [useAudioMode]="true"
+                        size="sm"
+                      />
+                    }
+                  </div>
+
+                  <div class="mt-3 sm:mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      (click)="nextQuestion()"
+                      class="w-full sm:w-auto px-5 py-2.5 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold transition cursor-pointer"
+                    >
+                      {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
           </div>
         } @else {
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-8 text-center text-sm text-slate-500">
-            No vocabulary cards match your current filter. Try resetting the deck filter on the dashboard.
+          <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-8 text-center text-sm text-stone-500">
+            No vocabulary cards match your current filter. Try adjusting the deck filter on the dashboard.
           </div>
         }
       </main>
@@ -300,7 +303,9 @@ export class MultipleChoiceComponent {
       : this.progress.filterEntries(all);
 
     const pool = basePool.length > 0 ? basePool : all;
-    const targets = this.nlp.shuffle(pool).slice(0, ROUND_SIZE);
+    const targets = onlyIds
+      ? this.nlp.shuffle(pool)
+      : this.progress.selectCardsForSession(pool, (items) => this.nlp.shuffle(items));
     const dirSetting = this.direction();
 
     const built: MatchQuestion[] = targets.map((target, idx) => {
@@ -385,6 +390,22 @@ export class MultipleChoiceComponent {
     }
   }
 
+  statusLabel(vocabId: string): string {
+    return getStatusLabel(this.progress.getWordProgress(vocabId).status);
+  }
+
+  statusBadgeClass(vocabId: string): string {
+    const status = this.progress.getWordProgress(vocabId).status;
+    const base = 'text-[11px] font-mono font-semibold px-2 py-0.5 rounded-sm border ';
+    if (status === 'mastered') {
+      return base + 'border-emerald-400 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300';
+    }
+    if (status === 'learning') {
+      return base + 'border-amber-400 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300';
+    }
+    return base + 'border-[#d6d0c4] dark:border-[#343b46] text-stone-500 dark:text-stone-400';
+  }
+
   private speakQuestionAudio(q: MatchQuestion, includeSentence: boolean): void {
     const word = q.target.baseKorean || q.target.korean;
     if (!includeSentence) {
@@ -398,38 +419,38 @@ export class MultipleChoiceComponent {
 
   optionCardClass(opt: VocabEntry, q: MatchQuestion): string {
     const base =
-      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-xl border text-left transition cursor-pointer disabled:cursor-default ';
+      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-sm border text-left transition cursor-pointer disabled:cursor-default ';
     if (!this.answered()) {
       return (
         base +
-        'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10'
+        'border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] hover:border-teal-700 dark:hover:border-teal-400 hover:bg-teal-50/40 dark:hover:bg-teal-950/20'
       );
     }
     if (opt.id === q.target.id) {
       return (
         base +
-        'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-100'
+        'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-100'
       );
     }
     if (opt.id === this.selectedId()) {
       return (
         base +
-        'border-rose-500 bg-rose-50 dark:bg-rose-500/15 text-rose-900 dark:text-rose-100 animate-shake'
+        'border-red-600 bg-red-50 dark:bg-red-950/30 text-red-950 dark:text-red-100 animate-shake'
       );
     }
-    return base + 'border-slate-200 dark:border-slate-800 opacity-45';
+    return base + 'border-[#e5dfd4] dark:border-[#262b33] opacity-45';
   }
 
   optionBadgeClass(opt: VocabEntry, q: MatchQuestion): string {
     if (!this.answered()) {
-      return 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+      return 'border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-400';
     }
     if (opt.id === q.target.id) {
-      return 'border-emerald-500 bg-emerald-500 text-white';
+      return 'border-emerald-600 bg-emerald-600 text-white';
     }
     if (opt.id === this.selectedId()) {
-      return 'border-rose-500 bg-rose-500 text-white';
+      return 'border-red-600 bg-red-600 text-white';
     }
-    return 'border-slate-200 dark:border-slate-700 text-slate-400';
+    return 'border-[#d6d0c4] dark:border-[#343b46] text-stone-400';
   }
 }

@@ -4,7 +4,9 @@ import {
   AudioReadMode,
   CategoryMasteryStats,
   MasteryStatus,
+  RandomnessMode,
   SessionFilter,
+  StatusSubFilter,
   TextSizeOption,
   WordProgress,
 } from '../models/progress.model';
@@ -21,6 +23,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   audioReadMode: 'both',
   sentenceMeaningHelp: true,
   textSize: 'md',
+  sessionCardCount: 15,
+  randomnessMode: 'balanced',
 };
 
 const TEXT_SIZE_PX: Record<TextSizeOption, string> = {
@@ -40,6 +44,18 @@ export function computeMasteryStatus(seenCount: number, correctCount: number, st
   return 'new';
 }
 
+export function getStatusLabel(status: MasteryStatus): string {
+  switch (status) {
+    case 'mastered':
+      return 'Mastered';
+    case 'learning':
+      return 'Still Learning';
+    case 'new':
+    default:
+      return 'New';
+  }
+}
+
 export function filterVocabEntries(
   entries: VocabEntry[],
   filter: SessionFilter,
@@ -48,29 +64,37 @@ export function filterVocabEntries(
   const categories = filter.categories ?? [];
   const subcategories = filter.subcategories ?? [];
 
+  const getStatus = (entry: VocabEntry): MasteryStatus => progressMap[entry.id]?.status ?? 'new';
+
   const matchesCategorySelection = (entry: VocabEntry): boolean => {
     if (categories.length === 0 && subcategories.length === 0) return true;
     if (categories.length > 0 && !categories.includes(entry.category)) return false;
     if (subcategories.length > 0) {
-      // Only enforce subcategory match when at least one subcategory belongs to this entry's category,
-      // or check directly against selected subcategories.
       return subcategories.includes(entry.subcategory);
     }
     return true;
   };
 
+  const matchesSubStatus = (entry: VocabEntry, subStatus: StatusSubFilter | undefined): boolean => {
+    const status = getStatus(entry);
+    if (!subStatus || subStatus === 'all') return true;
+    if (subStatus === 'new') return status === 'new';
+    if (subStatus === 'learning') return status === 'learning';
+    return status !== 'mastered';
+  };
+
   switch (filter.scope) {
-    case 'category':
-      return entries.filter((e) => {
-        if (!matchesCategorySelection(e)) return false;
-        if (filter.unmasteredOnly && progressMap[e.id]?.status === 'mastered') return false;
-        return true;
-      });
+    case 'category': {
+      const effectiveSubStatus: StatusSubFilter =
+        filter.statusFilter ?? (filter.unmasteredOnly ? 'unmastered' : 'all');
+      return entries.filter((e) => matchesCategorySelection(e) && matchesSubStatus(e, effectiveSubStatus));
+    }
+    case 'new':
+      return entries.filter((e) => matchesCategorySelection(e) && getStatus(e) === 'new');
+    case 'learning':
+      return entries.filter((e) => matchesCategorySelection(e) && getStatus(e) === 'learning');
     case 'unmastered':
-      return entries.filter((e) => {
-        if (!matchesCategorySelection(e)) return false;
-        return progressMap[e.id]?.status !== 'mastered';
-      });
+      return entries.filter((e) => matchesCategorySelection(e) && getStatus(e) !== 'mastered');
     case 'missed': {
       const missed = entries.filter((e) => {
         const p = progressMap[e.id];
@@ -84,6 +108,61 @@ export function filterVocabEntries(
   }
 }
 
+/**
+ * Selects up to `count` cards (0 = all) from `pool` according to `randomnessMode`:
+ * - 'adaptive': Still Learning (missed first) -> New -> Mastered (shuffled within tiers)
+ * - 'balanced': Weighted random favoring Still Learning (3x) and New (2x) over Mastered (1x)
+ * - 'pure': Uniform Fisher-Yates shuffle across the pool
+ */
+export function selectSessionCards(
+  pool: VocabEntry[],
+  count: number,
+  randomnessMode: RandomnessMode,
+  progressMap: Record<string, WordProgress>,
+  shuffleFn: <T>(items: readonly T[]) => T[]
+): VocabEntry[] {
+  if (pool.length === 0) return [];
+  const limit = count > 0 ? Math.min(count, pool.length) : pool.length;
+
+  if (randomnessMode === 'pure') {
+    return shuffleFn(pool).slice(0, limit);
+  }
+
+  if (randomnessMode === 'adaptive') {
+    const learning: VocabEntry[] = [];
+    const fresh: VocabEntry[] = [];
+    const mastered: VocabEntry[] = [];
+
+    for (const item of pool) {
+      const status = progressMap[item.id]?.status ?? 'new';
+      if (status === 'learning') learning.push(item);
+      else if (status === 'new') fresh.push(item);
+      else mastered.push(item);
+    }
+
+    // Within Still Learning, prioritize items with lower streak / more misses
+    const orderedLearning = shuffleFn(learning).sort((a, b) => {
+      const pa = progressMap[a.id];
+      const pb = progressMap[b.id];
+      const scoreA = (pa?.streak ?? 0) - (pa?.wrongCount ?? 0);
+      const scoreB = (pb?.streak ?? 0) - (pb?.wrongCount ?? 0);
+      return scoreA - scoreB;
+    });
+
+    return [...orderedLearning, ...shuffleFn(fresh), ...shuffleFn(mastered)].slice(0, limit);
+  }
+
+  // 'balanced': weighted random draw without replacement
+  const remaining = shuffleFn(pool).map((entry) => {
+    const status = progressMap[entry.id]?.status ?? 'new';
+    const weight = status === 'learning' ? 4 : status === 'new' ? 2.5 : 1;
+    return { entry, key: Math.random() ** (1 / weight) };
+  });
+
+  remaining.sort((a, b) => b.key - a.key);
+  return remaining.slice(0, limit).map((item) => item.entry);
+}
+
 @Injectable({ providedIn: 'root' })
 export class ProgressService {
   private readonly vocabData = inject(VocabDataService);
@@ -94,6 +173,7 @@ export class ProgressService {
     scope: 'all',
     categories: [],
     subcategories: [],
+    statusFilter: 'all',
     unmasteredOnly: false,
   });
 
@@ -105,6 +185,16 @@ export class ProgressService {
     this.computeStats('Numbers & Counters', this.vocabData.numberCounterEntries())
   );
   readonly totalStats = computed(() => this.computeStats('Total Vocabulary', this.vocabData.entries()));
+
+  readonly stillLearningCount = computed(() => {
+    const map = this.progressMap();
+    return this.vocabData.entries().filter((e) => map[e.id]?.status === 'learning').length;
+  });
+
+  readonly newWordsCount = computed(() => {
+    const map = this.progressMap();
+    return this.vocabData.entries().filter((e) => !map[e.id] || map[e.id].status === 'new').length;
+  });
 
   readonly recentlyMissedCount = computed(() => {
     const map = this.progressMap();
@@ -179,6 +269,21 @@ export class ProgressService {
     return filterVocabEntries(entries, filter, this.progressMap());
   }
 
+  selectCardsForSession(
+    pool: VocabEntry[],
+    shuffleFn: <T>(items: readonly T[]) => T[],
+    overrideCount?: number
+  ): VocabEntry[] {
+    const s = this.settings();
+    return selectSessionCards(
+      pool,
+      overrideCount ?? s.sessionCardCount,
+      s.randomnessMode,
+      this.progressMap(),
+      shuffleFn
+    );
+  }
+
   toggleTheme(): void {
     this.settings.update((s) => ({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' }));
   }
@@ -203,6 +308,14 @@ export class ProgressService {
     this.settings.update((s) => ({ ...s, textSize }));
   }
 
+  setSessionCardCount(sessionCardCount: number): void {
+    this.settings.update((s) => ({ ...s, sessionCardCount }));
+  }
+
+  setRandomnessMode(randomnessMode: RandomnessMode): void {
+    this.settings.update((s) => ({ ...s, randomnessMode }));
+  }
+
   resetProgress(): void {
     this.progressMap.set({});
   }
@@ -211,16 +324,18 @@ export class ProgressService {
     const map = this.progressMap();
     let mastered = 0;
     let learning = 0;
+    let fresh = 0;
 
     for (const item of subset) {
       const status = map[item.id]?.status;
       if (status === 'mastered') mastered++;
       else if (status === 'learning') learning++;
+      else fresh++;
     }
 
     const total = subset.length;
     const percentage = total > 0 ? Math.round((mastered / total) * 100) : 0;
-    return { label, mastered, learning, total, percentage };
+    return { label, mastered, learning, fresh, total, percentage };
   }
 
   private applyThemeToDom(theme: 'dark' | 'light'): void {

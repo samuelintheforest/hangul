@@ -10,17 +10,20 @@ export interface WordProgress {
   status: MasteryStatus;
 }
 
-export type FilterScope = 'all' | 'category' | 'unmastered' | 'missed';
+export type FilterScope = 'all' | 'category' | 'new' | 'learning' | 'unmastered' | 'missed';
+export type StatusSubFilter = 'all' | 'new' | 'learning' | 'unmastered';
 
 export interface SessionFilter {
   scope: FilterScope;
   categories: string[];
   subcategories: string[];
+  statusFilter?: StatusSubFilter;
   unmasteredOnly?: boolean;
 }
 
 export type AudioReadMode = 'word' | 'sentence' | 'both';
 export type TextSizeOption = 'sm' | 'md' | 'lg' | 'xl';
+export type RandomnessMode = 'adaptive' | 'balanced' | 'pure';
 
 export interface AppSettings {
   theme: 'dark' | 'light';
@@ -29,12 +32,15 @@ export interface AppSettings {
   audioReadMode: AudioReadMode;
   sentenceMeaningHelp: boolean;
   textSize: TextSizeOption;
+  sessionCardCount: number;
+  randomnessMode: RandomnessMode;
 }
 
 export interface CategoryMasteryStats {
   label: string;
   mastered: number;
   learning: number;
+  fresh: number;
   total: number;
   percentage: number;
 }

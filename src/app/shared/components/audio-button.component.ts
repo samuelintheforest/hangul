@@ -13,8 +13,8 @@ import { SpeechService } from '../../core/services/speech.service';
       [title]="tooltip()"
       [class]="
         size() === 'sm'
-          ? 'inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-400 dark:hover:border-indigo-500 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-          : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-400 dark:hover:border-indigo-500 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+          ? 'inline-flex items-center justify-center w-8 h-8 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#22272e] text-stone-700 dark:text-stone-300 hover:text-teal-700 dark:hover:text-teal-400 hover:border-teal-600 dark:hover:border-teal-500 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+          : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#22272e] text-sm font-medium text-stone-800 dark:text-stone-200 hover:text-teal-700 dark:hover:text-teal-400 hover:border-teal-600 dark:hover:border-teal-500 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
       "
     >
       <svg

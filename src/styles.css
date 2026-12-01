@@ -6,19 +6,19 @@
   --font-sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Inter', system-ui, -apple-system, sans-serif;
   --font-hangul: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', system-ui, sans-serif;
 
-  --color-canvas-light: #f8fafc;
-  --color-surface-light: #ffffff;
-  --color-canvas-dark: #0f172a;
-  --color-surface-dark: #1e293b;
+  --color-canvas-light: #f4f1ea;
+  --color-surface-light: #fdfbf7;
+  --color-canvas-dark: #131518;
+  --color-surface-dark: #1b1f24;
 
-  --animate-pop: pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-shake: shake-x 280ms ease-in-out;
+  --animate-pop: pop-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-shake: shake-x 260ms ease-in-out;
 }
 
 @keyframes pop-in {
   0% {
     opacity: 0;
-    transform: translateY(4px) scale(0.97);
+    transform: translateY(3px) scale(0.98);
   }
   100% {
     opacity: 1;

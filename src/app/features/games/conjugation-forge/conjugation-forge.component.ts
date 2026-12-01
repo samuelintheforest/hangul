@@ -2,7 +2,7 @@ import { Component, HostListener, computed, effect, inject, signal } from '@angu
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { ConjugationAnalysis, VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
-import { ProgressService } from '../../../core/services/progress.service';
+import { ProgressService, getStatusLabel } from '../../../core/services/progress.service';
 import { SpeechService } from '../../../core/services/speech.service';
 import { VocabDataService } from '../../../core/services/vocab-data.service';
 import { AudioButtonComponent } from '../../../shared/components/audio-button.component';
@@ -28,14 +28,12 @@ interface DiffChar {
   match: boolean;
 }
 
-const ROUND_SIZE = 15;
-
 @Component({
   selector: 'app-conjugation-forge',
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
   template: `
-    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
+    <div class="h-dvh max-h-dvh bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100 flex flex-col overflow-hidden">
       <app-study-header
         title="Conjugation Forge"
         [currentIndex]="currentIndex()"
@@ -53,218 +51,220 @@ const ROUND_SIZE = 15;
           />
         } @else if (currentQuestion(); as q) {
           <div class="my-auto w-full flex flex-col gap-3">
-          <!-- Controls Bar: Drill Direction + Input Mode -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-1">
-              @for (dir of drillDirections; track dir.value) {
+            <!-- Controls Bar: Drill Direction + Input Mode -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
+                @for (dir of drillDirections; track dir.value) {
+                  <button
+                    type="button"
+                    (click)="setDirection(dir.value)"
+                    [class]="
+                      drillDirection() === dir.value
+                        ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
+                        : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
+                    "
+                  >
+                    {{ dir.label }}
+                  </button>
+                }
+              </div>
+
+              <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
                 <button
                   type="button"
-                  (click)="setDirection(dir.value)"
+                  (click)="setInputStyle('choice')"
                   [class]="
-                    drillDirection() === dir.value
-                      ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer'
-                      : 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                    inputStyle() === 'choice'
+                      ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
                   "
                 >
-                  {{ dir.label }}
+                  4-Choice
                 </button>
-              }
+                <button
+                  type="button"
+                  (click)="setInputStyle('typing')"
+                  [class]="
+                    inputStyle() === 'typing'
+                      ? 'px-2.5 py-1 rounded-xs text-xs font-semibold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-xs text-xs font-semibold text-stone-500 dark:text-stone-400 transition cursor-pointer'
+                  "
+                >
+                  Type Hangul
+                </button>
+              </div>
             </div>
 
-            <div class="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-1">
-              <button
-                type="button"
-                (click)="setInputStyle('choice')"
-                [class]="
-                  inputStyle() === 'choice'
-                    ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 transition cursor-pointer'
-                    : 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 transition cursor-pointer'
-                "
-              >
-                4-Choice
-              </button>
-              <button
-                type="button"
-                (click)="setInputStyle('typing')"
-                [class]="
-                  inputStyle() === 'typing'
-                    ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 transition cursor-pointer'
-                    : 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 transition cursor-pointer'
-                "
-              >
-                Type Hangul
-              </button>
-            </div>
-          </div>
-
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-6 shadow-sm">
-            <!-- Badges & Hint -->
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
-                  {{ q.entry.category }}
-                </span>
-                @if (showHint() || answered()) {
-                  <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 animate-pop">
-                    {{ q.analysis.ruleBadge }}
+            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6">
+              <!-- Badges & Hint -->
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-700 dark:text-stone-300">
+                    {{ q.entry.category }}
                   </span>
-                }
-              </div>
-
-              <div class="flex items-center gap-2">
-                @if (!answered()) {
-                  <button
-                    type="button"
-                    (click)="showHint.set(!showHint())"
-                    class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition cursor-pointer"
-                  >
-                    Rule Hint (H)
-                  </button>
-                }
-                <app-audio-button
-                  [text]="q.promptForm"
-                  [sentenceText]="q.entry.exampleKo"
-                  [useAudioMode]="answered()"
-                  size="sm"
-                />
-              </div>
-            </div>
-
-            <!-- Prompt Display -->
-            <div class="text-center space-y-2 py-2">
-              <div class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                {{ q.promptLabel }} → {{ q.targetLabel }}
-              </div>
-              <div class="hangul text-3xl sm:text-5xl font-bold text-slate-900 dark:text-white">
-                {{ q.promptForm }}
-              </div>
-              <div class="text-sm text-slate-500 dark:text-slate-400">
-                "{{ q.entry.english }}"
-                @if (progress.settings().showRomanization && q.entry.romanization) {
-                  <span class="font-mono ml-1">[{{ q.entry.romanization }}]</span>
-                }
-              </div>
-            </div>
-
-            @if (showHint() && !answered()) {
-              <div class="mt-4 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200 text-center animate-pop">
-                {{ q.analysis.explanation }}
-              </div>
-            }
-
-            <!-- Choice Mode -->
-            @if (inputStyle() === 'choice') {
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
-                @for (opt of q.options; track opt; let i = $index) {
-                  <button
-                    type="button"
-                    [disabled]="answered()"
-                    (click)="submitChoice(opt)"
-                    [class]="choiceClass(opt, q)"
-                  >
-                    <span
-                      class="inline-flex items-center justify-center w-6 h-6 rounded-lg text-xs font-mono font-bold shrink-0 border"
-                      [class]="choiceBadgeClass(opt, q)"
-                    >
-                      {{ i + 1 }}
+                  <span [class]="statusBadgeClass(q.entry.id)">
+                    {{ statusLabel(q.entry.id) }}
+                  </span>
+                  @if (showHint() || answered()) {
+                    <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-sm bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 animate-pop">
+                      {{ q.analysis.ruleBadge }}
                     </span>
-                    <span class="hangul text-xl font-bold">{{ opt }}</span>
-                  </button>
-                }
-              </div>
-            } @else {
-              <!-- Hangul Typing Mode -->
-              <form (submit)="submitTyped($event)" class="mt-6 space-y-3">
-                <div class="flex gap-2">
-                  <input
-                    type="text"
-                    [value]="typedInput()"
-                    (input)="onTypedInput($event)"
-                    [disabled]="answered()"
-                    placeholder="Type conjugated Korean (e.g. 들어요)"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    class="hangul flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-3 text-xl font-bold text-slate-900 dark:text-white placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-70"
-                  />
-                  @if (!answered()) {
-                    <button
-                      type="submit"
-                      [disabled]="typedInput().trim().length === 0"
-                      class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
-                    >
-                      Check
-                    </button>
                   }
                 </div>
 
-                <!-- Live Diff Highlighting -->
-                @if (typedDiff().length > 0 && !answered()) {
-                  <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 px-1">
-                    <span>Match preview:</span>
-                    <div class="hangul inline-flex gap-0.5 text-base font-bold">
-                      @for (item of typedDiff(); track $index) {
-                        <span
-                          [class]="
-                            item.match
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-rose-500 dark:text-rose-400 underline decoration-rose-400'
-                          "
-                        >
-                          {{ item.char }}
-                        </span>
-                      }
-                    </div>
-                  </div>
-                }
-              </form>
-            }
-
-            <!-- Feedback Panel -->
-            @if (answered()) {
-              <div
-                class="mt-6 rounded-xl border p-4 animate-pop space-y-3"
-                [class]="
-                  isCorrect()
-                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10'
-                    : 'border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10'
-                "
-              >
-                <div class="flex items-start justify-between gap-3">
-                  <div class="space-y-1">
-                    <div
-                      class="text-xs font-bold uppercase tracking-wider"
-                      [class]="isCorrect() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'"
+                <div class="flex items-center gap-2">
+                  @if (!answered()) {
+                    <button
+                      type="button"
+                      (click)="showHint.set(!showHint())"
+                      class="px-2.5 py-1 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-mono font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer"
                     >
-                      {{ isCorrect() ? 'Correct!' : 'Expected: ' + q.expectedAnswer }}
-                    </div>
-                    <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-                      {{ q.analysis.explanation }}
-                    </p>
-                    <div class="hangul text-xs text-slate-500 dark:text-slate-400 pt-1">
-                      {{ q.analysis.dictionaryForm }} → {{ q.analysis.presentPolite }} (present) → {{ q.analysis.pastPolite }} (past)
-                    </div>
-                  </div>
+                      Rule Hint (H)
+                    </button>
+                  }
                   <app-audio-button
-                    [text]="q.expectedAnswer"
+                    [text]="q.promptForm"
                     [sentenceText]="q.entry.exampleKo"
-                    [useAudioMode]="true"
+                    [useAudioMode]="answered()"
                     size="sm"
                   />
                 </div>
+              </div>
 
-                <div class="flex justify-end">
-                  <button
-                    type="button"
-                    (click)="nextQuestion()"
-                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
-                  >
-                    {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
-                  </button>
+              <!-- Prompt Display -->
+              <div class="text-center space-y-1.5 py-2">
+                <div class="text-xs font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
+                  {{ q.promptLabel }} → {{ q.targetLabel }}
+                </div>
+                <div class="hangul text-3xl sm:text-5xl font-bold text-stone-900 dark:text-stone-100">
+                  {{ q.promptForm }}
+                </div>
+                <div class="text-sm text-stone-600 dark:text-stone-400">
+                  "{{ q.entry.english }}"
+                  @if (progress.settings().showRomanization && q.entry.romanization) {
+                    <span class="font-mono ml-1">[{{ q.entry.romanization }}]</span>
+                  }
                 </div>
               </div>
-            }
-          </div>
+
+              @if (showHint() && !answered()) {
+                <div class="mt-4 rounded-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-500/40 px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 text-center animate-pop">
+                  {{ q.analysis.explanation }}
+                </div>
+              }
+
+              <!-- Choice Mode -->
+              @if (inputStyle() === 'choice') {
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-5">
+                  @for (opt of q.options; track opt; let i = $index) {
+                    <button
+                      type="button"
+                      [disabled]="answered()"
+                      (click)="submitChoice(opt)"
+                      [class]="choiceClass(opt, q)"
+                    >
+                      <span
+                        class="inline-flex items-center justify-center w-6 h-6 rounded-xs text-xs font-mono font-bold shrink-0 border"
+                        [class]="choiceBadgeClass(opt, q)"
+                      >
+                        {{ i + 1 }}
+                      </span>
+                      <span class="hangul text-xl font-bold">{{ opt }}</span>
+                    </button>
+                  }
+                </div>
+              } @else {
+                <!-- Hangul Typing Mode -->
+                <form (submit)="submitTyped($event)" class="mt-5 space-y-3">
+                  <div class="flex gap-2">
+                    <input
+                      type="text"
+                      [value]="typedInput()"
+                      (input)="onTypedInput($event)"
+                      [disabled]="answered()"
+                      placeholder="Type conjugated Korean (e.g. 들어요)"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      class="hangul flex-1 rounded-sm border border-[#c8c1b4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] px-4 py-3 text-xl font-bold text-stone-900 dark:text-stone-100 placeholder:text-sm placeholder:font-normal placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:opacity-70"
+                    />
+                    @if (!answered()) {
+                      <button
+                        type="submit"
+                        [disabled]="typedInput().trim().length === 0"
+                        class="px-5 py-3 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
+                      >
+                        Check
+                      </button>
+                    }
+                  </div>
+
+                  @if (typedDiff().length > 0 && !answered()) {
+                    <div class="flex items-center gap-2 text-xs font-mono text-stone-500 dark:text-stone-400 px-1">
+                      <span>Match preview:</span>
+                      <div class="hangul inline-flex gap-0.5 text-base font-bold">
+                        @for (item of typedDiff(); track $index) {
+                          <span
+                            [class]="
+                              item.match
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-red-600 dark:text-red-400 underline decoration-red-500'
+                            "
+                          >
+                            {{ item.char }}
+                          </span>
+                        }
+                      </div>
+                    </div>
+                  }
+                </form>
+              }
+
+              <!-- Feedback Panel -->
+              @if (answered()) {
+                <div
+                  class="mt-5 rounded-sm border p-4 animate-pop space-y-3"
+                  [class]="
+                    isCorrect()
+                      ? 'border-emerald-400 dark:border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/20'
+                      : 'border-red-400 dark:border-red-500/40 bg-red-50/70 dark:bg-red-950/20'
+                  "
+                >
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="space-y-1">
+                      <div
+                        class="text-xs font-mono font-bold uppercase tracking-wider"
+                        [class]="isCorrect() ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'"
+                      >
+                        {{ isCorrect() ? 'Correct' : 'Expected: ' + q.expectedAnswer }}
+                      </div>
+                      <p class="text-xs text-stone-700 dark:text-stone-200 leading-relaxed">
+                        {{ q.analysis.explanation }}
+                      </p>
+                      <div class="hangul text-xs text-stone-500 dark:text-stone-400 pt-1">
+                        {{ q.analysis.dictionaryForm }} → {{ q.analysis.presentPolite }} (present) → {{ q.analysis.pastPolite }} (past)
+                      </div>
+                    </div>
+                    <app-audio-button
+                      [text]="q.expectedAnswer"
+                      [sentenceText]="q.entry.exampleKo"
+                      [useAudioMode]="true"
+                      size="sm"
+                    />
+                  </div>
+
+                  <div class="flex justify-end">
+                    <button
+                      type="button"
+                      (click)="nextQuestion()"
+                      class="w-full sm:w-auto px-5 py-2.5 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold transition cursor-pointer"
+                    >
+                      {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
           </div>
         }
       </main>
@@ -381,7 +381,9 @@ export class ConjugationForgeComponent {
       : this.progress.filterEntries(allConj);
 
     const pool = filtered.length > 0 ? filtered : allConj;
-    const chosen = this.nlp.shuffle(pool).slice(0, ROUND_SIZE);
+    const chosen = onlyIds
+      ? this.nlp.shuffle(pool)
+      : this.progress.selectCardsForSession(pool, (items) => this.nlp.shuffle(items));
     const dir = this.drillDirection();
 
     const built: ConjugationQuestion[] = chosen.map((entry, idx) => {
@@ -483,37 +485,53 @@ export class ConjugationForgeComponent {
     }
   }
 
+  statusLabel(vocabId: string): string {
+    return getStatusLabel(this.progress.getWordProgress(vocabId).status);
+  }
+
+  statusBadgeClass(vocabId: string): string {
+    const status = this.progress.getWordProgress(vocabId).status;
+    const base = 'text-[11px] font-mono font-semibold px-2 py-0.5 rounded-sm border ';
+    if (status === 'mastered') {
+      return base + 'border-emerald-400 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300';
+    }
+    if (status === 'learning') {
+      return base + 'border-amber-400 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300';
+    }
+    return base + 'border-[#d6d0c4] dark:border-[#343b46] text-stone-500 dark:text-stone-400';
+  }
+
   choiceClass(opt: string, q: ConjugationQuestion): string {
     const base =
-      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-xl border text-left transition cursor-pointer disabled:cursor-default ';
+      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-sm border text-left transition cursor-pointer disabled:cursor-default ';
     if (!this.answered()) {
       return (
         base +
-        'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10'
+        'border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] hover:border-teal-700 dark:hover:border-teal-400 hover:bg-teal-50/40 dark:hover:bg-teal-950/20'
       );
     }
     if (opt === q.expectedAnswer) {
       return (
         base +
-        'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-100'
+        'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-100'
       );
     }
     if (opt === this.selectedAnswer()) {
       return (
         base +
-        'border-rose-500 bg-rose-50 dark:bg-rose-500/15 text-rose-900 dark:text-rose-100 animate-shake'
+        'border-red-600 bg-red-50 dark:bg-red-950/30 text-red-950 dark:text-red-100 animate-shake'
       );
     }
-    return base + 'border-slate-200 dark:border-slate-800 opacity-45';
+    return base + 'border-[#e5dfd4] dark:border-[#262b33] opacity-45';
   }
 
   choiceBadgeClass(opt: string, q: ConjugationQuestion): string {
     if (!this.answered()) {
-      return 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+      return 'border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-400';
     }
-    if (opt === q.expectedAnswer) return 'border-emerald-500 bg-emerald-500 text-white';
-    if (opt === this.selectedAnswer()) return 'border-rose-500 bg-rose-500 text-white';
-    return 'border-slate-200 dark:border-slate-700 text-slate-400';
+    if (opt === q.expectedAnswer) return 'border-emerald-600 bg-emerald-600 text-white';
+    if (opt === this.selectedAnswer()) return 'border-red-600 bg-red-600 text-white';
+    return 'border-[#d6d0c4] dark:border-[#343b46] text-stone-400';
   }
 
   private gradeAnswer(answer: string): void {

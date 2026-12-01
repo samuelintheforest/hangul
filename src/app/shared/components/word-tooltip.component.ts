@@ -21,41 +21,41 @@ export interface TooltipAnchor {
           [style.transform]="placeBelow() ? 'translate(-50%, 8px)' : 'translate(-50%, calc(-100% - 10px))'"
         >
           <div
-            class="max-w-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 shadow-xl text-xs leading-relaxed"
+            class="max-w-xs rounded-sm border border-[#c8c1b4] dark:border-[#3c4350] bg-[#fdfbf7] dark:bg-[#1b1f24] px-3.5 py-2.5 shadow-lg text-xs leading-relaxed"
           >
             @if (res.matched) {
               <div class="flex flex-wrap items-baseline gap-1.5">
-                <span class="hangul text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                <span class="hangul text-sm font-bold text-teal-800 dark:text-teal-300">
                   {{ res.rootKorean }}
                 </span>
-                <span class="text-slate-700 dark:text-slate-200 font-medium">
+                <span class="text-stone-800 dark:text-stone-200 font-medium">
                   = {{ res.rootMeaning }}
                 </span>
               </div>
 
               @if (showRomanization() && res.romanization) {
-                <div class="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5">
+                <div class="text-[11px] font-mono text-stone-400 dark:text-stone-500 mt-0.5">
                   [{{ res.romanization }}]
                 </div>
               }
 
               @if (res.tenseNote) {
-                <div class="mt-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                <div class="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                   {{ res.tenseNote }}
                 </div>
               }
 
               @if (res.particle) {
-                <div class="mt-1 pt-1 border-t border-slate-100 dark:border-slate-700/70 text-[11px] text-slate-600 dark:text-slate-300">
-                  <span class="hangul font-semibold text-indigo-500 dark:text-indigo-300">{{ res.particle }}</span>
-                  <span class="mx-1 text-slate-400">·</span>
+                <div class="mt-1 pt-1 border-t border-[#e5dfd4] dark:border-[#2e343d] text-[11px] text-stone-700 dark:text-stone-300">
+                  <span class="hangul font-semibold text-teal-700 dark:text-teal-300">{{ res.particle }}</span>
+                  <span class="mx-1 text-stone-400">·</span>
                   <span>{{ res.particleMeaning }}</span>
                 </div>
               }
             } @else {
-              <div class="text-slate-600 dark:text-slate-300">
+              <div class="text-stone-700 dark:text-stone-300">
                 <span class="hangul font-semibold">{{ res.cleanToken }}</span>
-                <span class="text-slate-400 ml-1">· Korean phrase token</span>
+                <span class="text-stone-400 ml-1">· Korean phrase token</span>
               </div>
             }
           </div>

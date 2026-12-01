@@ -100,7 +100,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
   standalone: true,
   imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent],
   template: `
-    <div class="h-dvh max-h-dvh bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden">
+    <div class="h-dvh max-h-dvh bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100 flex flex-col overflow-hidden">
       <app-study-header
         title="Numbers & Counters Lab"
         [currentIndex]="currentIndex()"
@@ -118,8 +118,8 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
               (click)="selectTab(tab.id)"
               [class]="
                 activeTab() === tab.id
-                  ? 'px-2.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-xs transition cursor-pointer'
-                  : 'px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer'
+                  ? 'px-2.5 py-2 rounded-sm text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white transition cursor-pointer'
+                  : 'px-2.5 py-2 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-300 hover:border-teal-700 transition cursor-pointer'
               "
             >
               {{ tab.label }}
@@ -134,10 +134,10 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
             (playAgain)="startDrill()"
           />
         } @else if (currentQuestion(); as q) {
-          <div class="my-auto w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-6 shadow-sm">
+          <div class="my-auto w-full rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6">
             <!-- Top Row -->
             <div class="flex items-center justify-between gap-2 mb-4">
-              <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300">
+              <span class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-teal-800 dark:text-teal-300">
                 {{ activeTabLabel() }}
               </span>
 
@@ -146,7 +146,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                   <button
                     type="button"
                     (click)="toggleBuilderMode()"
-                    class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
+                    class="px-2.5 py-1 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-medium text-stone-600 dark:text-stone-300 hover:border-teal-700 transition cursor-pointer"
                   >
                     {{ builderUseTiles() ? 'Switch to 4-Choice' : 'Switch to Tile Builder' }}
                   </button>
@@ -164,14 +164,14 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
 
             <!-- Prompt -->
             <div class="text-center space-y-2 py-2">
-              <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              <p class="text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
                 {{ q.promptSubtitle }}
               </p>
-              <h2 class="hangul text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              <h2 class="hangul text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100">
                 {{ q.promptTitle }}
               </h2>
               @if (q.koreanCue) {
-                <div class="hangul text-lg text-indigo-600 dark:text-indigo-400 font-semibold">
+                <div class="hangul text-lg text-teal-800 dark:text-teal-300 font-semibold">
                   {{ q.koreanCue }}
                 </div>
               }
@@ -179,17 +179,17 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
 
             <!-- Builder Tile Mode -->
             @if (activeTab() === 'builder' && builderUseTiles()) {
-              <div class="mt-6 space-y-4">
-                <div class="min-h-16 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-center gap-2">
+              <div class="mt-5 space-y-4">
+                <div class="min-h-16 rounded-sm border-2 border-dashed border-[#c8c1b4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] p-3 flex flex-wrap items-center justify-center gap-2">
                   @if (placedTokens().length === 0) {
-                    <span class="text-xs text-slate-400">Tap Korean tiles in order...</span>
+                    <span class="text-xs text-stone-400">Tap Korean tiles in order...</span>
                   } @else {
                     @for (t of placedTokens(); track t.uid) {
                       <button
                         type="button"
                         [disabled]="answered()"
                         (click)="removeBuilderTile(t)"
-                        class="hangul px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-300 dark:border-indigo-500/50 text-indigo-900 dark:text-indigo-100 font-bold text-lg cursor-pointer"
+                        class="hangul px-3 py-1.5 rounded-sm bg-teal-50 dark:bg-teal-950/50 border border-teal-700/40 dark:border-teal-400/50 text-teal-950 dark:text-teal-100 font-bold text-lg cursor-pointer"
                       >
                         {{ t.text }}
                       </button>
@@ -203,7 +203,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                       type="button"
                       [disabled]="answered()"
                       (click)="placeBuilderTile(t)"
-                      class="hangul px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-lg hover:border-indigo-400 transition cursor-pointer disabled:opacity-50"
+                      class="hangul px-3.5 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] font-bold text-lg hover:border-teal-700 transition cursor-pointer disabled:opacity-50"
                     >
                       {{ t.text }}
                     </button>
@@ -216,7 +216,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                       type="button"
                       (click)="resetBuilderTiles()"
                       [disabled]="placedTokens().length === 0"
-                      class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                      class="px-4 py-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-xs font-semibold disabled:opacity-40 cursor-pointer"
                     >
                       Clear
                     </button>
@@ -224,7 +224,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                       type="button"
                       (click)="submitBuilderTiles()"
                       [disabled]="bankTokens().length > 0"
-                      class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                      class="px-5 py-2 rounded-sm bg-teal-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                     >
                       Check (Enter)
                     </button>
@@ -233,10 +233,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
               </div>
             } @else {
               <!-- Choice Buttons -->
-              <div
-                class="grid gap-3 mt-6"
-                [class]="q.options.length === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'"
-              >
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-5">
                 @for (opt of q.options; track opt; let i = $index) {
                   <button
                     type="button"
@@ -245,7 +242,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                     [class]="optionClass(opt, q)"
                   >
                     <span
-                      class="inline-flex items-center justify-center w-6 h-6 rounded-lg text-xs font-mono font-bold shrink-0 border"
+                      class="inline-flex items-center justify-center w-6 h-6 rounded-xs text-xs font-mono font-bold shrink-0 border"
                       [class]="optionBadgeClass(opt, q)"
                     >
                       {{ i + 1 }}
@@ -259,22 +256,22 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
             <!-- Feedback Rule Card -->
             @if (answered()) {
               <div
-                class="mt-6 rounded-xl border p-4 animate-pop space-y-2"
+                class="mt-5 rounded-sm border p-4 animate-pop space-y-2"
                 [class]="
                   isCorrect()
-                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10'
-                    : 'border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10'
+                    ? 'border-emerald-400 dark:border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/20'
+                    : 'border-red-400 dark:border-red-500/40 bg-red-50/70 dark:bg-red-950/20'
                 "
               >
                 <div class="flex items-start justify-between gap-3">
                   <div>
                     <div
-                      class="text-xs font-bold uppercase tracking-wider"
-                      [class]="isCorrect() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'"
+                      class="text-xs font-mono font-bold uppercase tracking-wider"
+                      [class]="isCorrect() ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'"
                     >
-                      {{ isCorrect() ? 'Correct!' : 'Answer: ' + q.correctAnswer }}
+                      {{ isCorrect() ? 'Correct' : 'Answer: ' + q.correctAnswer }}
                     </div>
-                    <p class="text-xs text-slate-700 dark:text-slate-200 mt-1 leading-relaxed">
+                    <p class="text-xs text-stone-700 dark:text-stone-200 mt-1 leading-relaxed">
                       {{ q.ruleNote }}
                     </p>
                   </div>
@@ -290,7 +287,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                   <button
                     type="button"
                     (click)="nextQuestion()"
-                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
+                    class="w-full sm:w-auto px-5 py-2.5 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-semibold transition cursor-pointer"
                   >
                     {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
                   </button>
@@ -390,10 +387,12 @@ export class NumbersCountersComponent {
 
   startDrill(): void {
     const tab = this.activeTab();
+    const prefCount = this.progress.settings().sessionCardCount;
+    const limitFor = (maxLen: number) => (prefCount > 0 ? Math.min(prefCount, maxLen) : maxLen);
     let built: LabQuestion[] = [];
 
     if (tab === 'classifier') {
-      built = this.nlp.shuffle(CLASSIFIER_SPECS).slice(0, 12).map((spec) => ({
+      built = this.nlp.shuffle(CLASSIFIER_SPECS).slice(0, limitFor(CLASSIFIER_SPECS.length)).map((spec) => ({
         promptTitle: spec.english,
         promptSubtitle: 'Which Korean number system pairs with this counter?',
         koreanCue: `Unit: ${spec.unit}`,
@@ -404,7 +403,7 @@ export class NumbersCountersComponent {
         linkedKoreanKey: spec.unit,
       }));
     } else if (tab === 'counter') {
-      built = this.nlp.shuffle(COUNTER_SPECS).slice(0, 12).map((spec) => {
+      built = this.nlp.shuffle(COUNTER_SPECS).slice(0, limitFor(COUNTER_SPECS.length)).map((spec) => {
         const wrong = this.nlp
           .shuffle(COUNTER_SPECS.filter((c) => c.counter !== spec.counter))
           .slice(0, 3)
@@ -420,7 +419,7 @@ export class NumbersCountersComponent {
         };
       });
     } else if (tab === 'shortened') {
-      built = this.nlp.shuffle(SHORTENED_SPECS).map((spec) => {
+      built = this.nlp.shuffle(SHORTENED_SPECS).slice(0, limitFor(SHORTENED_SPECS.length)).map((spec) => {
         const wrongChoices = spec.wrong.filter((w) => w !== spec.short).slice(0, 3);
         return {
           promptTitle: `${spec.phraseBefore} [ ___ ] ${spec.counter}`,
@@ -432,7 +431,7 @@ export class NumbersCountersComponent {
         };
       });
     } else {
-      built = this.nlp.shuffle(BUILDER_PROMPTS).slice(0, 10).map((spec) => ({
+      built = this.nlp.shuffle(BUILDER_PROMPTS).slice(0, limitFor(BUILDER_PROMPTS.length)).map((spec) => ({
         promptTitle: spec.en,
         promptSubtitle: 'Build the Korean number + counter phrase',
         correctAnswer: spec.ko,
@@ -504,35 +503,35 @@ export class NumbersCountersComponent {
 
   optionClass(opt: string, q: LabQuestion): string {
     const base =
-      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-xl border text-left transition cursor-pointer disabled:cursor-default ';
+      'flex items-center gap-3 p-3 sm:p-4 min-h-[48px] rounded-sm border text-left transition cursor-pointer disabled:cursor-default ';
     if (!this.answered()) {
       return (
         base +
-        'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-indigo-500/10'
+        'border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] hover:border-teal-700 dark:hover:border-teal-400 hover:bg-teal-50/40 dark:hover:bg-teal-950/20'
       );
     }
     if (opt === q.correctAnswer) {
       return (
         base +
-        'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-900 dark:text-emerald-100'
+        'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-100'
       );
     }
     if (opt === this.selectedAnswer()) {
       return (
         base +
-        'border-rose-500 bg-rose-50 dark:bg-rose-500/15 text-rose-900 dark:text-rose-100 animate-shake'
+        'border-red-600 bg-red-50 dark:bg-red-950/30 text-red-950 dark:text-red-100 animate-shake'
       );
     }
-    return base + 'border-slate-200 dark:border-slate-800 opacity-45';
+    return base + 'border-[#e5dfd4] dark:border-[#262b33] opacity-45';
   }
 
   optionBadgeClass(opt: string, q: LabQuestion): string {
     if (!this.answered()) {
-      return 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+      return 'border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-400';
     }
-    if (opt === q.correctAnswer) return 'border-emerald-500 bg-emerald-500 text-white';
-    if (opt === this.selectedAnswer()) return 'border-rose-500 bg-rose-500 text-white';
-    return 'border-slate-200 dark:border-slate-700 text-slate-400';
+    if (opt === q.correctAnswer) return 'border-emerald-600 bg-emerald-600 text-white';
+    if (opt === this.selectedAnswer()) return 'border-red-600 bg-red-600 text-white';
+    return 'border-[#d6d0c4] dark:border-[#343b46] text-stone-400';
   }
 
   private setupBuilderTokensForCurrent(): void {
