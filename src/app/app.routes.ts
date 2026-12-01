@@ -47,6 +47,13 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'play/calendar',
+    loadComponent: () =>
+      import('./features/games/calendar-lab/calendar-lab.component').then(
+        (m) => m.CalendarLabComponent
+      ),
+  },
+  {
     path: 'grammar',
     loadComponent: () =>
       import('./features/grammar/grammar-guide.component').then((m) => m.GrammarGuideComponent),

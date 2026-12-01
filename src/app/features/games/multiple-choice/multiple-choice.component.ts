@@ -365,8 +365,22 @@ export class MultipleChoiceComponent implements OnDestroy {
   }
 
   setDirection(dir: MatchDirection): void {
+    if (dir === this.direction()) return;
     this.direction.set(dir);
-    this.startRound();
+    if (this.questions().length === 0) {
+      this.startRound();
+      return;
+    }
+
+    const all = this.vocabData.entries();
+    const startFrom = this.answered() ? this.currentIndex() + 1 : this.currentIndex();
+    this.questions.update((list) =>
+      list.map((q, idx) => (idx < startFrom ? q : this.buildQuestion(q.target, idx, dir, all)))
+    );
+
+    if (!this.answered()) {
+      this.showHint.set(false);
+    }
   }
 
   setInputMode(mode: MatchInputMode): void {
@@ -410,20 +424,9 @@ export class MultipleChoiceComponent implements OnDestroy {
       : this.progress.selectCardsForSession(pool, (items) => this.nlp.shuffle(items));
     const dirSetting = this.direction();
 
-    const built: MatchQuestion[] = targets.map((target, idx) => {
-      const qDir: 'kr-en' | 'en-kr' =
-        dirSetting === 'mixed' ? (idx % 2 === 0 ? 'kr-en' : 'en-kr') : dirSetting;
-
-      const distractors = this.nlp.pickSmartDistractors(target, all, 3, (e) =>
-        qDir === 'kr-en' ? e.english : this.progress.preferredKorean(e)
-      );
-
-      return {
-        target,
-        direction: qDir,
-        options: this.nlp.shuffle([target, ...distractors]),
-      };
-    });
+    const built: MatchQuestion[] = targets.map((target, idx) =>
+      this.buildQuestion(target, idx, dirSetting, all)
+    );
 
     this.questions.set(built);
     this.currentIndex.set(0);
@@ -509,6 +512,26 @@ export class MultipleChoiceComponent implements OnDestroy {
       return base + 'border-amber-400 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300';
     }
     return base + 'border-[#d6d0c4] dark:border-[#343b46] text-stone-500 dark:text-stone-400';
+  }
+
+  private buildQuestion(
+    target: VocabEntry,
+    idx: number,
+    dirSetting: MatchDirection,
+    all: VocabEntry[]
+  ): MatchQuestion {
+    const qDir: 'kr-en' | 'en-kr' =
+      dirSetting === 'mixed' ? (idx % 2 === 0 ? 'kr-en' : 'en-kr') : dirSetting;
+
+    const distractors = this.nlp.pickSmartDistractors(target, all, 3, (e) =>
+      qDir === 'kr-en' ? e.english : this.progress.preferredKorean(e)
+    );
+
+    return {
+      target,
+      direction: qDir,
+      options: this.nlp.shuffle([target, ...distractors]),
+    };
   }
 
   private recordOutcome(q: MatchQuestion, correct: boolean): void {

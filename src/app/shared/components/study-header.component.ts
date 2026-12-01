@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AudioReadMode, TextSizeOption, VerbDisplayForm } from '../../core/models/progress.model';
+import { AudioReadMode, AudioSpeedMode, TextSizeOption, VerbDisplayForm } from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
 
 @Component({
@@ -75,6 +75,26 @@ import { ProgressService } from '../../core/services/progress.service';
                 "
               >
                 {{ mode.label }}
+              </button>
+            }
+          </div>
+
+          <!-- Speaking Speed (desktop inline) -->
+          <div
+            class="hidden lg:inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5"
+            title="Korean speaking speed"
+          >
+            @for (sp of audioSpeeds; track sp.value) {
+              <button
+                type="button"
+                (click)="progress.setAudioSpeed(sp.value)"
+                [class]="
+                  progress.settings().audioSpeed === sp.value
+                    ? 'px-1.5 py-1 rounded-xs text-[11px] font-semibold bg-amber-700 dark:bg-amber-600 text-white transition cursor-pointer'
+                    : 'px-1.5 py-1 rounded-xs text-[11px] font-medium text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition cursor-pointer'
+                "
+              >
+                {{ sp.label }}
               </button>
             }
           </div>
@@ -210,6 +230,25 @@ import { ProgressService } from '../../core/services/progress.service';
             </div>
 
             <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-mono uppercase text-stone-500">Speed:</span>
+              <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] p-0.5">
+                @for (sp of audioSpeeds; track sp.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setAudioSpeed(sp.value)"
+                    [class]="
+                      progress.settings().audioSpeed === sp.value
+                        ? 'px-2 py-1 rounded-xs text-[11px] font-semibold bg-amber-700 dark:bg-amber-600 text-white cursor-pointer'
+                        : 'px-2 py-1 rounded-xs text-[11px] font-medium text-stone-500 dark:text-stone-400 cursor-pointer'
+                    "
+                  >
+                    {{ sp.label }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
               <span class="text-[11px] font-mono uppercase text-stone-500">Verb/Adj:</span>
               <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] p-0.5">
                 @for (vf of verbForms; track vf.value) {
@@ -249,6 +288,12 @@ export class StudyHeaderComponent {
     { value: 'word', label: 'Word' },
     { value: 'sentence', label: 'Sent' },
     { value: 'both', label: 'Both' },
+  ];
+
+  protected readonly audioSpeeds: { value: AudioSpeedMode; label: string }[] = [
+    { value: 'ultra-slow', label: 'Ultra' },
+    { value: 'slow', label: 'Slow' },
+    { value: 'normal', label: 'Norm' },
   ];
 
   protected readonly textSizes: { value: TextSizeOption; label: string }[] = [

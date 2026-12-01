@@ -325,8 +325,23 @@ export class ConjugationForgeComponent implements OnDestroy {
   }
 
   setDirection(dir: DrillDirection): void {
+    if (dir === this.drillDirection()) return;
     this.drillDirection.set(dir);
-    this.startRound();
+    if (this.questions().length === 0) {
+      this.startRound();
+      return;
+    }
+
+    const allConj = this.vocabData.conjugatableEntries();
+    const startFrom = this.answered() ? this.currentIndex() + 1 : this.currentIndex();
+    this.questions.update((list) =>
+      list.map((q, idx) => (idx < startFrom ? q : this.buildQuestion(q.entry, idx, dir, allConj)))
+    );
+
+    if (!this.answered()) {
+      this.showHint.set(false);
+      this.writeInput()?.reset(this.inputStyle() === 'typing');
+    }
   }
 
   setInputStyle(style: InputStyle): void {
@@ -357,46 +372,9 @@ export class ConjugationForgeComponent implements OnDestroy {
       : this.progress.selectCardsForSession(pool, (items) => this.nlp.shuffle(items));
     const dir = this.drillDirection();
 
-    const built: ConjugationQuestion[] = chosen.map((entry, idx) => {
-      const analysis = this.nlp.analyzeConjugation(entry);
-      let promptForm = entry.baseKorean || entry.korean;
-      let promptLabel = 'Dictionary Form';
-      let targetLabel = 'Present Polite';
-      let expectedAnswer = entry.presentPolite;
-      let targetTense: 'present' | 'past' = 'present';
-
-      if (dir === 'dict-past') {
-        targetLabel = 'Past Polite';
-        expectedAnswer = entry.pastPolite;
-        targetTense = 'past';
-      } else if (dir === 'tense-flip') {
-        if (idx % 2 === 0) {
-          promptForm = entry.presentPolite;
-          promptLabel = 'Present Polite';
-          targetLabel = 'Past Polite';
-          expectedAnswer = entry.pastPolite;
-          targetTense = 'past';
-        } else {
-          promptForm = entry.pastPolite;
-          promptLabel = 'Past Polite';
-          targetLabel = 'Present Polite';
-          expectedAnswer = entry.presentPolite;
-          targetTense = 'present';
-        }
-      }
-
-      const distractors = this.nlp.generateConjugationDistractors(entry, targetTense, allConj);
-      return {
-        entry,
-        analysis,
-        promptForm,
-        promptLabel,
-        targetLabel,
-        expectedAnswer,
-        targetTense,
-        options: this.nlp.shuffle([expectedAnswer, ...distractors]),
-      };
-    });
+    const built: ConjugationQuestion[] = chosen.map((entry, idx) =>
+      this.buildQuestion(entry, idx, dir, allConj)
+    );
 
     this.questions.set(built);
     this.currentIndex.set(0);
@@ -498,6 +476,52 @@ export class ConjugationForgeComponent implements OnDestroy {
     if (opt === q.expectedAnswer) return 'border-emerald-600 bg-emerald-600 text-white';
     if (opt === this.selectedAnswer()) return 'border-red-600 bg-red-600 text-white';
     return 'border-[#d6d0c4] dark:border-[#343b46] text-stone-400';
+  }
+
+  private buildQuestion(
+    entry: VocabEntry,
+    idx: number,
+    dir: DrillDirection,
+    allConj: VocabEntry[]
+  ): ConjugationQuestion {
+    const analysis = this.nlp.analyzeConjugation(entry);
+    let promptForm = entry.baseKorean || entry.korean;
+    let promptLabel = 'Dictionary Form';
+    let targetLabel = 'Present Polite';
+    let expectedAnswer = entry.presentPolite;
+    let targetTense: 'present' | 'past' = 'present';
+
+    if (dir === 'dict-past') {
+      targetLabel = 'Past Polite';
+      expectedAnswer = entry.pastPolite;
+      targetTense = 'past';
+    } else if (dir === 'tense-flip') {
+      if (idx % 2 === 0) {
+        promptForm = entry.presentPolite;
+        promptLabel = 'Present Polite';
+        targetLabel = 'Past Polite';
+        expectedAnswer = entry.pastPolite;
+        targetTense = 'past';
+      } else {
+        promptForm = entry.pastPolite;
+        promptLabel = 'Past Polite';
+        targetLabel = 'Present Polite';
+        expectedAnswer = entry.presentPolite;
+        targetTense = 'present';
+      }
+    }
+
+    const distractors = this.nlp.generateConjugationDistractors(entry, targetTense, allConj);
+    return {
+      entry,
+      analysis,
+      promptForm,
+      promptLabel,
+      targetLabel,
+      expectedAnswer,
+      targetTense,
+      options: this.nlp.shuffle([expectedAnswer, ...distractors]),
+    };
   }
 
   private gradeAnswer(answer: string, correct: boolean): void {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sinoNumberToKorean } from '../../features/games/calendar-lab/calendar-data';
 import { VocabEntry } from '../models/vocab.model';
 import {
   computeMasteryStatus,
@@ -8,7 +9,7 @@ import {
   getStatusLabel,
   selectSessionCards,
 } from './progress.service';
-import { resolveTextsForAudioMode } from './speech.service';
+import { getSpeechRateForSpeed, resolveTextsForAudioMode } from './speech.service';
 
 function makeEntry(id: string, category: string, subcategory = 'General'): VocabEntry {
   return {
@@ -138,5 +139,14 @@ describe('ProgressService mastery, Still Learning state, count/randomness & audi
     // Nouns without conjugation gracefully fall back to base form
     expect(getPreferredKoreanText(noun, 'present')).toBe('n_book');
     expect(getPreferredKoreanText(noun, 'past')).toBe('n_book');
+  });
+
+  it('maps speaking speeds and formats Sino-Korean calendar years/days cleanly', () => {
+    expect(getSpeechRateForSpeed('ultra-slow')).toBeLessThan(getSpeechRateForSpeed('slow'));
+    expect(getSpeechRateForSpeed('slow')).toBeLessThan(getSpeechRateForSpeed('normal'));
+
+    expect(sinoNumberToKorean(2026)).toBe('이천이십육');
+    expect(sinoNumberToKorean(15)).toBe('십오');
+    expect(sinoNumberToKorean(1)).toBe('일');
   });
 });

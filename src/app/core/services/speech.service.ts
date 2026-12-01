@@ -1,5 +1,15 @@
 import { Injectable, signal } from '@angular/core';
-import { AudioReadMode } from '../models/progress.model';
+import { AudioReadMode, AudioSpeedMode } from '../models/progress.model';
+
+export const SPEECH_SPEED_RATES: Record<AudioSpeedMode, number> = {
+  'ultra-slow': 0.5,
+  slow: 0.72,
+  normal: 0.94,
+};
+
+export function getSpeechRateForSpeed(speed: AudioSpeedMode): number {
+  return SPEECH_SPEED_RATES[speed] ?? SPEECH_SPEED_RATES.normal;
+}
 
 export function resolveTextsForAudioMode(
   wordText: string | undefined,
@@ -32,6 +42,7 @@ export class SpeechService {
     typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
   );
   readonly isSpeaking = signal<boolean>(false);
+  readonly speedMode = signal<AudioSpeedMode>('normal');
 
   private koVoice: SpeechSynthesisVoice | null = null;
   private sequenceToken = 0;
@@ -45,7 +56,11 @@ export class SpeechService {
     }
   }
 
-  speak(text: string, rate = 0.92): void {
+  setSpeedMode(speed: AudioSpeedMode): void {
+    this.speedMode.set(speed);
+  }
+
+  speak(text: string, rate?: number): void {
     const clean = text.replace(/\([^)]*\)/g, '').trim();
     if (!clean) return;
     this.speakSequence([clean], rate);
@@ -55,7 +70,7 @@ export class SpeechService {
     wordText: string | undefined,
     sentenceText: string | undefined,
     mode: AudioReadMode,
-    rate = 0.92
+    rate?: number
   ): void {
     const texts = resolveTextsForAudioMode(wordText, sentenceText, mode);
     if (texts.length > 0) {
@@ -63,14 +78,15 @@ export class SpeechService {
     }
   }
 
-  speakSequence(texts: string[], rate = 0.92): void {
+  speakSequence(texts: string[], rate?: number): void {
     const cleaned = texts.map((t) => t.replace(/\([^)]*\)/g, '').trim()).filter(Boolean);
     if (cleaned.length === 0 || !this.isSupported()) return;
 
+    const effectiveRate = rate ?? getSpeechRateForSpeed(this.speedMode());
     try {
       const token = ++this.sequenceToken;
       window.speechSynthesis.cancel();
-      this.speakNextInQueue(cleaned, 0, rate, token);
+      this.speakNextInQueue(cleaned, 0, effectiveRate, token);
     } catch {
       this.isSpeaking.set(false);
     }

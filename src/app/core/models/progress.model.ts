@@ -22,6 +22,7 @@ export interface SessionFilter {
 }
 
 export type AudioReadMode = 'word' | 'sentence' | 'both';
+export type AudioSpeedMode = 'ultra-slow' | 'slow' | 'normal';
 export type TextSizeOption = 'sm' | 'md' | 'lg' | 'xl';
 export type RandomnessMode = 'adaptive' | 'balanced' | 'pure';
 export type VerbDisplayForm = 'basic' | 'present' | 'past';
@@ -31,6 +32,7 @@ export interface AppSettings {
   showRomanization: boolean;
   autoPlayAudio: boolean;
   audioReadMode: AudioReadMode;
+  audioSpeed: AudioSpeedMode;
   sentenceMeaningHelp: boolean;
   textSize: TextSizeOption;
   sessionCardCount: number;

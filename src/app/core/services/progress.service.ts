@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import {
   AppSettings,
   AudioReadMode,
+  AudioSpeedMode,
   CategoryMasteryStats,
   MasteryStatus,
   RandomnessMode,
@@ -12,6 +13,7 @@ import {
   WordProgress,
 } from '../models/progress.model';
 import { VocabEntry } from '../models/vocab.model';
+import { SpeechService } from './speech.service';
 import { VocabDataService } from './vocab-data.service';
 
 const PROGRESS_STORAGE_KEY = 'hangulflow_progress_v1';
@@ -22,6 +24,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   showRomanization: false,
   autoPlayAudio: false,
   audioReadMode: 'both',
+  audioSpeed: 'normal',
   sentenceMeaningHelp: true,
   textSize: 'md',
   sessionCardCount: 15,
@@ -194,6 +197,7 @@ export function selectSessionCards(
 @Injectable({ providedIn: 'root' })
 export class ProgressService {
   private readonly vocabData = inject(VocabDataService);
+  private readonly speech = inject(SpeechService);
 
   readonly progressMap = signal<Record<string, WordProgress>>(this.loadProgress());
   readonly settings = signal<AppSettings>(this.loadSettings());
@@ -237,6 +241,7 @@ export class ProgressService {
       const current = this.settings();
       this.applyThemeToDom(current.theme);
       this.applyTextSizeToDom(current.textSize);
+      this.speech.setSpeedMode(current.audioSpeed);
       this.saveJson(SETTINGS_STORAGE_KEY, current);
     });
 
@@ -329,6 +334,10 @@ export class ProgressService {
 
   setAudioReadMode(audioReadMode: AudioReadMode): void {
     this.settings.update((s) => ({ ...s, audioReadMode }));
+  }
+
+  setAudioSpeed(audioSpeed: AudioSpeedMode): void {
+    this.settings.update((s) => ({ ...s, audioSpeed }));
   }
 
   toggleSentenceMeaningHelp(): void {
@@ -424,6 +433,12 @@ export class ProgressService {
           parsed.audioReadMode === 'both'
             ? parsed.audioReadMode
             : DEFAULT_SETTINGS.audioReadMode,
+        audioSpeed:
+          parsed.audioSpeed === 'ultra-slow' ||
+          parsed.audioSpeed === 'slow' ||
+          parsed.audioSpeed === 'normal'
+            ? parsed.audioSpeed
+            : DEFAULT_SETTINGS.audioSpeed,
         sentenceMeaningHelp:
           typeof parsed.sentenceMeaningHelp === 'boolean'
             ? parsed.sentenceMeaningHelp

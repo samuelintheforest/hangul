@@ -2,6 +2,7 @@ import { Component, HostListener, computed, inject, signal } from '@angular/core
 import { Router, RouterLink } from '@angular/router';
 import {
   AudioReadMode,
+  AudioSpeedMode,
   FilterScope,
   RandomnessMode,
   StatusSubFilter,
@@ -212,6 +213,24 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                       "
                     >
                       {{ mode.short }}
+                    </button>
+                  }
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-mono uppercase text-stone-500">Speed:</span>
+                <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] p-0.5">
+                  @for (sp of audioSpeedOptions; track sp.value) {
+                    <button
+                      type="button"
+                      (click)="progress.setAudioSpeed(sp.value)"
+                      [class]="
+                        progress.settings().audioSpeed === sp.value
+                          ? 'px-2 py-1 rounded-xs text-[11px] font-semibold bg-amber-700 dark:bg-amber-600 text-white cursor-pointer'
+                          : 'px-2 py-1 rounded-xs text-[11px] font-medium text-stone-500 dark:text-stone-400 cursor-pointer'
+                      "
+                    >
+                      {{ sp.short }}
                     </button>
                   }
                 </div>
@@ -674,10 +693,40 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                 </div>
               </a>
 
+              <!-- Game 7: Calendar & Date Studio -->
+              <a
+                routerLink="/play/calendar"
+                class="group rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <div class="flex items-center justify-between mb-3">
+                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-amber-700 dark:text-amber-400">
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                        <path d="M8 2v4" /><path d="M16 2v4" />
+                        <rect width="18" height="18" x="3" y="4" rx="2" />
+                        <path d="M3 10h18" />
+                      </svg>
+                    </span>
+                    <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300">
+                      07 · Calendar
+                    </span>
+                  </div>
+                  <h3 class="text-lg font-bold text-stone-900 dark:text-stone-100 group-hover:text-teal-800 dark:group-hover:text-teal-300 transition">
+                    Calendar &amp; Date Studio
+                  </h3>
+                  <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
+                    Interactive visual calendar for all 7 weekdays, 12 months (유월/시월), years, durations (한 달/세 달) &amp; drag-and-drop.
+                  </p>
+                </div>
+                <div class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-400 flex items-center gap-1">
+                  Open calendar <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+                </div>
+              </a>
+
               <!-- Visual Grammar Guide (Lessons 1–9) -->
               <a
                 routerLink="/grammar"
-                class="group rounded-md border border-teal-700/40 dark:border-teal-400/30 bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4 md:col-span-2 lg:col-span-3"
+                class="group rounded-md border border-teal-700/40 dark:border-teal-400/30 bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 hover:border-teal-700 dark:hover:border-teal-400 transition flex flex-col justify-between gap-4 md:col-span-1 lg:col-span-2"
               >
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div class="space-y-1">
@@ -796,6 +845,28 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                     "
                   >
                     {{ mode.label }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Speaking Speed -->
+            <div class="space-y-2">
+              <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Speaking Speed
+              </label>
+              <div class="grid grid-cols-3 gap-1.5">
+                @for (sp of audioSpeedOptions; track sp.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setAudioSpeed(sp.value)"
+                    [class]="
+                      progress.settings().audioSpeed === sp.value
+                        ? 'py-2 px-2 rounded-sm text-xs font-semibold bg-amber-700 dark:bg-amber-600 text-white cursor-pointer'
+                        : 'py-2 px-2 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300 cursor-pointer'
+                    "
+                  >
+                    {{ sp.label }}
                   </button>
                 }
               </div>
@@ -1010,6 +1081,12 @@ export class DashboardComponent {
     { value: 'word', label: 'Word Only', short: 'Word' },
     { value: 'sentence', label: 'Sentence Only', short: 'Sentence' },
     { value: 'both', label: 'Word + Sentence', short: 'Both' },
+  ];
+
+  protected readonly audioSpeedOptions: { value: AudioSpeedMode; label: string; short: string }[] = [
+    { value: 'ultra-slow', label: 'Ultra Slow', short: '0.5×' },
+    { value: 'slow', label: 'Slow', short: '0.7×' },
+    { value: 'normal', label: 'Normal', short: '1×' },
   ];
 
   protected readonly verbFormOptions: { value: VerbDisplayForm; label: string }[] = [
