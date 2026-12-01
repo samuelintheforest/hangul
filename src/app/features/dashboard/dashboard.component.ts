@@ -13,26 +13,26 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
   template: `
     <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
       <!-- Top Bar -->
-      <header class="sticky top-0 z-20 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200/80 dark:border-slate-800">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold hangul text-lg shadow-sm">
+      <header class="sticky top-0 z-20 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800">
+        <div class="max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div class="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold hangul text-base sm:text-lg shadow-sm">
               한
             </div>
-            <div>
-              <span class="font-bold text-base tracking-tight text-slate-900 dark:text-white">HangulFlow</span>
-              <span class="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-medium">
+            <div class="min-w-0 flex items-center">
+              <span class="font-bold text-sm sm:text-base tracking-tight text-slate-900 dark:text-white truncate">HangulFlow</span>
+              <span class="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-medium shrink-0">
                 Korean 1A
               </span>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
             @if (pwaInstall.canInstall() && !pwaInstall.isStandalone()) {
               <button
                 type="button"
                 (click)="pwaInstall.promptInstall()"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer"
+                class="inline-flex items-center gap-1 px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer"
                 title="Install HangulFlow to your home screen"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5">
@@ -40,13 +40,13 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   <polyline points="7 10 12 15 17 10" />
                   <line x1="12" x2="12" y1="15" y2="3" />
                 </svg>
-                <span>Install App</span>
+                <span class="hidden sm:inline">Install App</span>
               </button>
             }
 
-            <!-- Text Size Selector -->
+            <!-- Text Size Selector (tablet/desktop inline; mobile uses Aa drawer or Settings) -->
             <div
-              class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+              class="hidden md:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
               title="Set page text size"
             >
               @for (sz of textSizes; track sz.value) {
@@ -64,9 +64,23 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               }
             </div>
 
+            <!-- Mobile Quick Text & Audio Drawer Toggle -->
+            <button
+              type="button"
+              (click)="showQuickControls.set(!showQuickControls())"
+              [class]="
+                showQuickControls()
+                  ? 'md:hidden px-2 h-[34px] rounded-xl text-[12px] font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                  : 'md:hidden px-2 h-[34px] rounded-xl text-[12px] font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer'
+              "
+              title="Text size & audio mode"
+            >
+              Aa
+            </button>
+
             <!-- Audio Read Mode Selector -->
             <div
-              class="hidden md:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+              class="hidden lg:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
               title="Choose what Korean audio speaks"
             >
               @for (mode of audioModes; track mode.value) {
@@ -90,8 +104,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               (click)="progress.toggleRomanization()"
               [class]="
                 progress.settings().showRomanization
-                  ? 'px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                  : 'px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                  ? 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                  : 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
               "
               title="Show or hide romanization globally"
             >
@@ -104,8 +118,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               (click)="progress.toggleAutoPlayAudio()"
               [class]="
                 progress.settings().autoPlayAudio
-                  ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                  : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                  ? 'inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                  : 'inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
               "
               title="Toggle auto-play Korean pronunciation"
             >
@@ -120,7 +134,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             <button
               type="button"
               (click)="progress.toggleTheme()"
-              class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
+              class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
               title="Toggle Light / Dark Mode"
               aria-label="Toggle Light / Dark Mode"
             >
@@ -140,7 +154,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             <button
               type="button"
               (click)="showSettings.set(true)"
-              class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
+              class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
               title="Audio, Text Size, Meaning Help & CSV Settings"
               aria-label="Settings"
             >
@@ -151,6 +165,51 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             </button>
           </div>
         </div>
+
+        <!-- Mobile Quick Controls Drawer (Text Size + Audio Mode) -->
+        @if (showQuickControls()) {
+          <div class="md:hidden border-t border-slate-200/70 dark:border-slate-800 px-3 py-2 bg-white/95 dark:bg-slate-900/95">
+            <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-semibold text-slate-400">Text:</span>
+                <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5">
+                  @for (sz of textSizes; track sz.value) {
+                    <button
+                      type="button"
+                      (click)="progress.setTextSize(sz.value)"
+                      [class]="
+                        progress.settings().textSize === sz.value
+                          ? 'px-2 py-1 rounded-md text-[11px] font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 cursor-pointer'
+                          : 'px-2 py-1 rounded-md text-[11px] font-semibold text-slate-500 dark:text-slate-400 cursor-pointer'
+                      "
+                    >
+                      {{ sz.short }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-semibold text-slate-400">Audio:</span>
+                <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5">
+                  @for (mode of audioModes; track mode.value) {
+                    <button
+                      type="button"
+                      (click)="progress.setAudioReadMode(mode.value)"
+                      [class]="
+                        progress.settings().audioReadMode === mode.value
+                          ? 'px-2 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white cursor-pointer'
+                          : 'px-2 py-1 rounded-md text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer'
+                      "
+                    >
+                      {{ mode.short }}
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        }
       </header>
 
       <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -668,6 +727,7 @@ export class DashboardComponent {
   private readonly router = inject(Router);
 
   protected readonly showSettings = signal(false);
+  protected readonly showQuickControls = signal(false);
   protected readonly importFeedback = signal<string | null>(null);
   protected readonly importError = signal<string | null>(null);
   protected readonly confirmResetProgress = signal(false);

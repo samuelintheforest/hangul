@@ -18,10 +18,10 @@ import { ProgressService } from '../../core/services/progress.service';
       </div>
 
       <div class="max-w-4xl mx-auto px-3 sm:px-4 h-12 sm:h-14 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <a
             routerLink="/"
-            class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 transition shrink-0"
+            class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 transition shrink-0"
             title="Back to Dashboard"
             aria-label="Back to Dashboard"
           >
@@ -103,8 +103,8 @@ import { ProgressService } from '../../core/services/progress.service';
             (click)="showQuickControls.set(!showQuickControls())"
             [class]="
               showQuickControls()
-                ? 'lg:hidden px-2.5 h-9 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                : 'lg:hidden px-2.5 h-9 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer'
+                ? 'lg:hidden px-2 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'lg:hidden px-2 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer'
             "
             title="Audio mode & text size"
           >
@@ -117,8 +117,8 @@ import { ProgressService } from '../../core/services/progress.service';
             (click)="progress.toggleRomanization()"
             [class]="
               progress.settings().showRomanization
-                ? 'px-2.5 h-9 rounded-xl text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                : 'px-2.5 h-9 rounded-xl text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                ? 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
             "
             title="Toggle Romanization [abc]"
           >
@@ -131,8 +131,8 @@ import { ProgressService } from '../../core/services/progress.service';
             (click)="progress.toggleAutoPlayAudio()"
             [class]="
               progress.settings().autoPlayAudio
-                ? 'inline-flex items-center justify-center gap-1 px-2.5 h-9 rounded-xl text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
-                : 'inline-flex items-center justify-center gap-1 px-2.5 h-9 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                ? 'inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 h-[34px] sm:h-9 rounded-xl text-[12px] sm:text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
             "
             title="Toggle Auto-Play Korean Audio"
           >
@@ -147,7 +147,7 @@ import { ProgressService } from '../../core/services/progress.service';
           <button
             type="button"
             (click)="progress.toggleTheme()"
-            class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
+            class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
             title="Toggle Light / Dark Theme"
             aria-label="Toggle Theme"
           >

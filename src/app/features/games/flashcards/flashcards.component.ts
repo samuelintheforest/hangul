@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, signal } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
@@ -70,7 +70,7 @@ const DECK_SIZE = 20;
           <div class="perspective-1000">
             <div
               (click)="toggleFlip()"
-              class="grid w-full transition-transform duration-500 preserve-3d cursor-pointer select-none"
+              class="grid w-full transition-transform duration-300 preserve-3d cursor-pointer select-none"
               [class.rotate-y-180]="isFlipped()"
             >
               <!-- Front Face -->
@@ -112,7 +112,10 @@ const DECK_SIZE = 20;
               </div>
 
               <!-- Back Face -->
-              <div class="[grid-area:1/1] backface-hidden rotate-y-180 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-slate-800/95 p-4 sm:p-7 min-h-[15rem] sm:min-h-[19rem] max-h-[54dvh] overflow-y-auto shadow-sm flex flex-col justify-between gap-3">
+              <div
+                class="[grid-area:1/1] backface-hidden rotate-y-180 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-slate-800/95 p-4 sm:p-7 min-h-[15rem] sm:min-h-[19rem] max-h-[54dvh] overflow-y-auto shadow-sm flex flex-col justify-between gap-3"
+                [class.invisible]="hideBackContent()"
+              >
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     {{ card.category }}
@@ -173,8 +176,9 @@ const DECK_SIZE = 20;
           <div class="grid grid-cols-2 gap-3">
             <button
               type="button"
+              [disabled]="isAdvancing()"
               (click)="gradeCard(false)"
-              class="flex items-center justify-center gap-2 min-h-[48px] py-3 px-4 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 font-semibold text-sm transition cursor-pointer"
+              class="flex items-center justify-center gap-2 min-h-[48px] py-3 px-4 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 font-semibold text-sm transition cursor-pointer disabled:opacity-60"
             >
               <span>←</span>
               <span>Still Learning</span>
@@ -182,8 +186,9 @@ const DECK_SIZE = 20;
 
             <button
               type="button"
+              [disabled]="isAdvancing()"
               (click)="gradeCard(true)"
-              class="flex items-center justify-center gap-2 min-h-[48px] py-3 px-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 font-semibold text-sm transition cursor-pointer"
+              class="flex items-center justify-center gap-2 min-h-[48px] py-3 px-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 font-semibold text-sm transition cursor-pointer disabled:opacity-60"
             >
               <span>Know It</span>
               <span>→</span>
@@ -195,7 +200,7 @@ const DECK_SIZE = 20;
     </div>
   `,
 })
-export class FlashcardsComponent {
+export class FlashcardsComponent implements OnDestroy {
   private readonly vocabData = inject(VocabDataService);
   protected readonly progress = inject(ProgressService);
   private readonly nlp = inject(KoreanNlpService);
@@ -205,6 +210,8 @@ export class FlashcardsComponent {
   protected readonly deck = signal<VocabEntry[]>([]);
   protected readonly currentIndex = signal<number>(0);
   protected readonly isFlipped = signal<boolean>(false);
+  protected readonly isAdvancing = signal<boolean>(false);
+  protected readonly hideBackContent = signal<boolean>(false);
 
   protected readonly knownCount = signal<number>(0);
   protected readonly learningCount = signal<number>(0);
@@ -216,6 +223,8 @@ export class FlashcardsComponent {
   protected readonly currentCard = computed(() => this.deck()[this.currentIndex()] ?? null);
 
   private initialized = false;
+  private swapTimer: ReturnType<typeof setTimeout> | null = null;
+  private settleTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
@@ -225,6 +234,10 @@ export class FlashcardsComponent {
         this.startDeck();
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.clearTimers();
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -249,6 +262,7 @@ export class FlashcardsComponent {
   }
 
   startDeck(onlyIds?: string[]): void {
+    this.clearTimers();
     const all = this.vocabData.entries();
     if (all.length === 0) return;
 
@@ -262,6 +276,8 @@ export class FlashcardsComponent {
     this.deck.set(chosen);
     this.currentIndex.set(0);
     this.isFlipped.set(false);
+    this.isAdvancing.set(false);
+    this.hideBackContent.set(false);
     this.knownCount.set(0);
     this.learningCount.set(0);
     this.streak.set(0);
@@ -275,6 +291,8 @@ export class FlashcardsComponent {
   }
 
   toggleFlip(): void {
+    if (this.isAdvancing()) return;
+    this.hideBackContent.set(false);
     this.isFlipped.update((f) => {
       const next = !f;
       const card = this.currentCard();
@@ -286,6 +304,7 @@ export class FlashcardsComponent {
   }
 
   gradeCard(known: boolean): void {
+    if (this.isAdvancing()) return;
     const card = this.currentCard();
     if (!card) return;
 
@@ -317,12 +336,44 @@ export class FlashcardsComponent {
       return;
     }
 
-    this.currentIndex.set(nextIdx);
+    const nextCard = this.deck()[nextIdx];
+
+    if (!this.isFlipped()) {
+      this.currentIndex.set(nextIdx);
+      if (this.progress.settings().autoPlayAudio && nextCard && this.frontSide() === 'kr') {
+        this.speakCardAudio(nextCard);
+      }
+      return;
+    }
+
+    // Flip the current card back first, then swap to the next card at the 90deg midpoint
+    // so the next card's answer is never visible during the flip animation.
+    this.clearTimers();
+    this.isAdvancing.set(true);
     this.isFlipped.set(false);
 
-    const nextCard = this.deck()[nextIdx];
-    if (this.progress.settings().autoPlayAudio && nextCard && this.frontSide() === 'kr') {
-      this.speakCardAudio(nextCard);
+    this.swapTimer = setTimeout(() => {
+      this.hideBackContent.set(true);
+      this.currentIndex.set(nextIdx);
+    }, 150);
+
+    this.settleTimer = setTimeout(() => {
+      this.hideBackContent.set(false);
+      this.isAdvancing.set(false);
+      if (this.progress.settings().autoPlayAudio && nextCard && this.frontSide() === 'kr') {
+        this.speakCardAudio(nextCard);
+      }
+    }, 310);
+  }
+
+  private clearTimers(): void {
+    if (this.swapTimer !== null) {
+      clearTimeout(this.swapTimer);
+      this.swapTimer = null;
+    }
+    if (this.settleTimer !== null) {
+      clearTimeout(this.settleTimer);
+      this.settleTimer = null;
     }
   }
 
