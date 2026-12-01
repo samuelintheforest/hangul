@@ -155,7 +155,7 @@ public:
     }
 
     if (topic_ == 0) {
-      bot.drawText(6, 30, "Interactive Batchim Tester (tap a noun):", pal.textMuted);
+      bot.drawText(6, 30, "Batchim Tester (tap a noun):", pal.textMuted);
       for (int i = 0; i < 6; ++i) {
         bool act = (sampleIdx_ == i);
         Rect r{static_cast<int16_t>(6 + (i % 3) * 82), static_cast<int16_t>(48 + (i / 3) * 28), 78, 24};

@@ -212,7 +212,7 @@ public:
           {{130, 30, 122, 36}, "02 Sentences", "Tile Bank + [?]", pal.emerald},
           {{4, 70, 122, 36}, "03 Conjugation", "아/어/해요 Rules", pal.amber},
           {{130, 70, 122, 36}, "04 Numbers Lab", "Drag + Counters", pal.teal},
-          {{4, 110, 122, 36}, "05 Flashcards", "Zero-Peek + Write", pal.amber},
+          {{4, 110, 122, 36}, "05 Flashcards", "Flip + Write Mode", pal.amber},
           {{130, 110, 122, 36}, "06 3D Space", "3D Prepositions", pal.teal},
           {{4, 150, 122, 36}, "07 Calendar", "Drag + Full Dates", pal.amber},
           {{130, 150, 122, 36}, "08 Grammar", "6-Topic Guide", pal.emerald},

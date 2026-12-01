@@ -183,7 +183,7 @@ public:
       top.drawCard(Rect{6, 136, 244, 50}, pal.surface, pal.border);
       top.drawText(10, 141, "Yr: 작년(Last) · 올해(This) · 내년(Next)", pal.textMuted);
       top.drawText(10, 156, "Wk: 지난주 · 이번 주 · 다음 주 · 주말", pal.textMuted);
-      top.drawText(10, 171, "Day: 어제(Yest) · 오늘(Now) · 내일(Tmrw)", pal.amber);
+      top.drawText(10, 171, "Day: 어제(Yst) · 오늘(Now) · 내일(Tmr)", pal.amber);
       return;
     }
 

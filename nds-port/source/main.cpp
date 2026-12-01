@@ -93,7 +93,11 @@ int main(int argc, char** argv) {
   hangu::InputState in{};
   bool prevTouching = false;
 
+#ifdef __BLOCKSDS__
+  while (!ctx.quitRequested) {
+#else
   while (pmMainLoop() && !ctx.quitRequested) {
+#endif
     scanKeys();
     in.keysDown = keysDown();
     in.keysHeld = keysHeld();

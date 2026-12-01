@@ -8,3 +8,4 @@ nitrofiles/audio/audio.pak
 nitrofiles/audio/audio_idx.bin
 nitrofiles/fonts/hangul.hbf
 nitrofiles/data/vocab.bin
+assets/fonts/galmuri/*.bdf
