@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AudioReadMode, FilterScope, TextSizeOption } from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
+import { PwaInstallService } from '../../core/services/pwa-install.service';
 import { VocabDataService } from '../../core/services/vocab-data.service';
 import { ProgressRingComponent } from '../../shared/components/progress-ring.component';
 
@@ -27,6 +28,22 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            @if (pwaInstall.canInstall() && !pwaInstall.isStandalone()) {
+              <button
+                type="button"
+                (click)="pwaInstall.promptInstall()"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer"
+                title="Install HangulFlow to your home screen"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" x2="12" y1="15" y2="3" />
+                </svg>
+                <span>Install App</span>
+              </button>
+            }
+
             <!-- Text Size Selector -->
             <div
               class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
@@ -647,6 +664,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
 export class DashboardComponent {
   protected readonly vocabData = inject(VocabDataService);
   protected readonly progress = inject(ProgressService);
+  protected readonly pwaInstall = inject(PwaInstallService);
   private readonly router = inject(Router);
 
   protected readonly showSettings = signal(false);
