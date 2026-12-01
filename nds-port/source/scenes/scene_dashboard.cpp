@@ -166,21 +166,6 @@ public:
   }
 
   void renderTop(AppContext& ctx, Canvas2D& top) override {
-    static bool firstRender = true;
-    auto mark = [&](int idx) {
-#ifdef ARM9
-      if (!firstRender) return;
-      uint16_t* subVram = reinterpret_cast<uint16_t*>(0x06200000);
-      uint16_t col = rgb555(251, 191, 36); // amber bottom-row diagnostic tick
-      int x0 = 10 + idx * 16;
-      for (int y = 172; y < 182; ++y) {
-        for (int x = x0; x < x0 + 10; ++x) subVram[y * 256 + x] = col;
-      }
-#else
-      (void)idx;
-#endif
-    };
-
     auto pal = ctx.palette();
     uint32_t nowSec = static_cast<uint32_t>(std::time(nullptr));
     top.clear(pal.canvas);
@@ -189,17 +174,14 @@ public:
     top.fillRect(0, 0, kScreenW, 24, pal.surface);
     top.drawHLine(0, 23, kScreenW, pal.border);
     top.drawCard(Rect{6, 3, 18, 18}, pal.teal, pal.teal);
-    mark(0);
     top.drawText(9, 6, "한", pal.white, FontSize::Small12);
     top.drawText(28, 6, "HANGU DS  Korean 1A Trainer", pal.text, FontSize::Small12);
-    mark(1);
 
     // Mastery Stats
     auto verbs = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Verb"), nowSec);
     auto adjs = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Adjective"), nowSec);
     auto nums = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Number & Counter"), nowSec);
     auto total = ctx.progress.computeStatsAll(ctx.vocab.entries(), nowSec);
-    mark(2);
 
     top.drawCard(Rect{6, 30, 244, 62}, pal.surface, pal.border);
     top.drawText(14, 35, "VERBS MASTERY (LEARN+SRS)", pal.teal, FontSize::Small12);
@@ -209,12 +191,10 @@ public:
     std::snprintf(vBuf, sizeof(vBuf), "Full:%d Knw:%d Fam:%d New:%d",
                   verbs.fullyMastered, verbs.known, verbs.familiar, verbs.fresh);
     top.drawText(14, 73, vBuf, pal.amber, FontSize::Small12);
-    mark(3);
 
     top.drawRing(218, 61, 22, 5, verbs.percentage(), pal.teal, pal.surfaceAlt);
     std::snprintf(vBuf, sizeof(vBuf), "%d%%", verbs.percentage());
     top.drawTextCentered(Rect{196, 54, 44, 14}, vBuf, pal.text, FontSize::Small12);
-    mark(4);
 
     // Secondary 3 trackers
     struct RowStat { const char* lbl; CategoryStats st; };
@@ -241,8 +221,6 @@ public:
                   ctx.audio.isReady() ? "OK" : "OFF");
     top.drawCard(Rect{6, 168, 244, 19}, pal.surfaceAlt, pal.border);
     top.drawText(10, 171, foot, pal.textMuted, FontSize::Small12);
-    mark(5);
-    firstRender = false;
   }
 
   void renderBottom(AppContext& ctx, Canvas2D& bot) override {

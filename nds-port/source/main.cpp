@@ -14,9 +14,8 @@ extern "C" void swiIntrWait(u32 clearOldFlags, uint32_t flags) {
     INTR_WAIT_FLAGS &= ~flags;
     leaveCriticalSection(oldIme);
   }
-  // Keep REG_IME=1 across CP15_WaitForInterrupt() so aggressive dynamic recompilers
-  // (DeSmuME JIT block size >= 12, DraStic) always service pending IRQs (VBlank,
-  // FIFO sound replies, cothread_yield_irq) without deadlocking!
+  // Keep REG_IME=1 and avoid CP15_WaitForInterrupt() so neither DeSmuME JIT=100
+  // nor DraStic's ARM9 JIT (Anbernic RG DS) ever deadlocks on WFI/IME toggling.
   REG_IME = 1;
   while (true) {
     uint32_t pending = INTR_WAIT_FLAGS & flags;
@@ -26,12 +25,20 @@ extern "C" void swiIntrWait(u32 clearOldFlags, uint32_t flags) {
       leaveCriticalSection(oldIme);
       return;
     }
-    CP15_WaitForInterrupt();
+    __asm__ volatile("nop\nnop\nnop\nnop" ::: "memory");
   }
 }
 
 extern "C" void swiWaitForVBlank(void) {
-  swiIntrWait(1, IRQ_VBLANK);
+  REG_IME = 1;
+  // Wait for hardware display scanline counter (REG_VCOUNT) to enter VBlank (192..262).
+  // Cannot deadlock on any emulator (DraStic, DeSmuME JIT=100, melonDS) or real hardware.
+  while (REG_VCOUNT >= 192) {
+    __asm__ volatile("nop" ::: "memory");
+  }
+  while (REG_VCOUNT < 192) {
+    __asm__ volatile("nop" ::: "memory");
+  }
 }
 #endif
 
