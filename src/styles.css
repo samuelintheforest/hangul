@@ -1,0 +1,65 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-hangul: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', system-ui, sans-serif;
+
+  --color-canvas-light: #f8fafc;
+  --color-surface-light: #ffffff;
+  --color-canvas-dark: #0f172a;
+  --color-surface-dark: #1e293b;
+
+  --animate-pop: pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-shake: shake-x 280ms ease-in-out;
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes shake-x {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
+/* 3D Flashcard utilities */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Crisp Hangul rendering */
+.hangul {
+  font-family: var(--font-hangul);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}

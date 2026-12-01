@@ -1,0 +1,159 @@
+This prompt targets Angular 22 (zoneless change detection, Signals, standalone components, Vitest) and Tailwind CSS v4.3 (CSS-first @theme setup), and is mapped directly to the exact columns and quirks of your korean_1a_vocabulary_categorized_with_past.csv dataset (including the header typo Quizlet firendly word and the <Korean> (<English>) sentence structure).
+
+Quick dataset note before you run it: Row 328 (십사 [sipsa]) in your CSV currently has "four seasons" in the English column instead of "fourteen"—the prompt instructs the agent to handle/fix this automatically at parse time.
+
+Place your CSV at public/data/korean_1a_vocabulary_categorized_with_past.csv (or let the agent copy it there), then paste the following prompt into Antigravity CLI:
+the csv is in vocab_set folder
+
+Markdown
+# Project Brief: HangulFlow — Minimalist Korean Vocabulary & Grammar Trainer
+
+Build a polished, fast, distraction-free Korean language learning web application inspired by Quizlet's minimalist study experience, tailored specifically to Korean grammar, conjugations, sentence structure, and number/counter systems.
+
+---
+
+## 1. Tech Stack & Modern Conventions (Strict)
+- **Framework:** Latest **Angular 22** (`@angular/core` ^22.x)
+  - Use **standalone components only** (no NgModules).
+  - Use **zoneless change detection** (`provideZonelessChangeDetection()`) and **Angular Signals** (`signal`, `computed`, `effect`, `input`, `output`) for all state management.
+  - Use modern built-in control flow (`@if`, `@for`, `@switch`) and `inject()` for dependency injection.
+  - Use **Vitest** for unit tests of core game/conjugation/parser services.
+- **Styling:** Latest **Tailwind CSS v4** (`tailwindcss` ^4.x)
+  - Use the CSS-first configuration (`@import "tailwindcss";` and `@theme { ... }` in `src/styles.css` — do NOT generate a legacy `tailwind.config.js`).
+  - Use `lucide-angular` or crisp inline SVGs for minimal iconography.
+- **Typography:** Load `Pretendard` (or `Noto Sans KR` + `Inter`) via Google Fonts/CDN so Hangul renders with crisp strokes and clear vowel/consonant spacing.
+- **Audio:** Use the browser's built-in Web Speech API (`window.speechSynthesis` with `ko-KR` voice fallback) so every Korean word, conjugated form, and example sentence has a clean one-click pronunciation button.
+
+---
+
+## 2. Data Source & Exact CSV Schema
+Load vocabulary from `public/data/korean_1a_vocabulary_categorized_with_past.csv` (UTF-8 with BOM, 374 rows) using a clean RFC-4180 compliant CSV parser service (handles quoted commas like `"61, 71, 87"` and `"mari; a word used to count..."`).
+
+**Exact CSV Headers (match literally, including typos):**
+1. `English`
+2. `Korean [Romanization]`
+3. `Example Sentence` — Always formatted as `<Korean sentence> (<English translation>)`, e.g., `수업이 아홉 시에 시작해요. (Class begins at 9 o'clock.)`
+4. `Present Polite Form` — Populated for all 38 Verbs, 22 Adjectives, and 1 Interrogative Adjective (`어떻다`).
+5. `Past Polite Form` — Populated for the same 61 entries.
+6. `Category` — `Verb` (38), `Adjective` (22), `Noun` (183), `Number & Counter` (55), `Time` (39), `Question Word` (10), `Adverb` (8), `Pronoun & Determiner` (8), `Conjunction & Expression` (8), `Particle & Grammar` (3).
+7. `Subcategory` — e.g., `Native Korean Number`, `Sino-Korean Number`, `Counter & Unit`, `Action & Daily Life`, `Weather`, etc.
+8. `Pages`
+9. `Korean without romanization`
+10. `Quizlet firendly word` *(note exact spelling)*
+11. `Quizlet friendly Definition`
+
+**Data Sanitization Rules on Load:**
+- Strip UTF-8 BOM if present.
+- Split `Example Sentence` into `exampleKo` and `exampleEn` using the last `(...)` group.
+- Extract clean romanization from `Korean [Romanization]` inside `[...]`.
+- Auto-correct known CSV quirk: if `Korean without romanization === '십사'` and `English === 'four seasons'`, normalize English to `'fourteen'`.
+- Allow the user to also **import/upload an updated CSV** in settings (saved to `localStorage`) so they can expand their deck later without rebuilding.
+
+---
+
+## 3. UI/UX & Visual Design System (Quizlet-Inspired Minimalism)
+- **Aesthetic:** Ultra-clean, calm, high-contrast study environment. Zero ads, zero cluttered sidebars during active practice.
+- **Color Palette (Light & Dark Mode toggle, default crisp dark slate/indigo OR clean warm paper):**
+  - Calm neutral canvas (`#F8FAFC` light / `#0F172A` dark), elevated pure card surfaces (`#FFFFFF` / `#1E293B`), subtle 1px borders.
+  - Primary accent: Refined Korean Indigo (`#4F46E5` / `#6366F1`).
+  - Feedback states: Soft Emerald for correct, Soft Rose for incorrect, Amber for hints/irregular rules.
+- **Active Study Shell:**
+  - Slim top bar: Exit button (`←`), subtle thin progress bar across the top, session score/streak pill, **Romanization toggle** (`[abc]` on/off — defaults to off or subtle so Hangul reading is prioritized), and **Audio auto-play toggle**.
+  - Centered single-focus card (`max-w-2xl mx-auto`) with generous whitespace and smooth micro-transitions.
+  - Full **keyboard navigation** (`1`–`4` for options, `Enter` for next/submit, `R` to replay audio, `H` for hint).
+
+---
+
+## 4. Progress & Mastery Tracking (`localStorage`)
+Build a dedicated `ProgressService` powered by Angular Signals and persisted in `localStorage`:
+- Track per-word stats: `seenCount`, `correctCount`, `wrongCount`, `streak`, `lastReviewed`, and status (`new` | `learning` | `mastered` — e.g., mastered once answered correctly 3 times with ≥ 2 streak).
+- **Prominent Verbs Learned Tracker:**
+  - Display a dedicated **"Verbs Learned"** widget prominently on the home dashboard (e.g., `12 / 38 Verbs Mastered` with a sleek progress ring/bar), alongside Adjectives Learned (`X / 22`), Numbers & Counters (`X / 55`), and Total Vocab (`X / 374`).
+  - Clicking the Verbs tracker lets the user jump straight into reviewing unmastered verbs.
+- Allow filtering any game session by: **All**, **Category / Subcategory**, **Unmastered Only**, or **Missed Recently**.
+
+---
+
+## 5. Required Learning Games (5 Focused Modes)
+
+### Game 1: 4-Option Quick Match (Quizlet Learn Style)
+- Show a prompt card (toggle direction: **Korean → English**, **English → Korean**, or **Mixed**).
+- Present **4 randomized option cards** (2×2 grid on desktop, stacked on mobile) with keyboard shortcuts `1`–`4`.
+- **Smart Distractors:** Prioritize picking the 3 wrong options from the **same `Category` or `Subcategory`** so choices are genuinely challenging (e.g., verbs against verbs, food against food), avoiding duplicate text.
+- On answer: highlight correct/wrong immediately, display the example sentence + play Korean TTS, and update mastery state.
+
+### Game 2: Duolingo-Style Sentence Organizer (with Hover Help!)
+- Uses the 374 parsed `Example Sentence` pairs (`exampleKo` + `exampleEn`).
+- Display the **English sentence** as the target prompt (plus optional audio button).
+- Tokenize the Korean sentence by spaces (stripping trailing punctuation `.` / `?` from tiles, or keeping it subtly attached at the end) into **shuffled clickable word chips** in a word bank.
+- Clicking a chip moves it smoothly into the answer construction zone; clicking a placed chip returns it to the bank. Include a "Clear" and "Check Answer" button.
+- **Interactive Hover Help (Crucial Feature):**
+  - Hovering over (or long-pressing/tapping an info icon on mobile) **any Korean word chip** opens a clean, instant floating tooltip directly above the chip.
+  - Build a smart **Korean Morpheme & Vocab Lookup Utility** that:
+    1. Matches the token directly against the CSV dictionary (`Korean without romanization`, `Present Polite Form`, `Past Polite Form`).
+    2. If not an exact match, strips common Korean particles/endings (`은/는`, `이/가`, `을/를`, `에서`, `에게`, `에`, `하고`, `도`, `의`, `이에요/예요`, `이에요`, `예요`, `요`) to look up the root stem in the CSV AND explains the attached particle!
+    3. Example tooltip on hovering `공원에서`: **`공원`** = park · **`-에서`** = at / in (action location).
+    4. Example tooltip on hovering `마셔요`: **`마시다`** = drink (Present polite).
+  - Track if the user used hover hints (optional subtle indicator, never blocks learning).
+
+### Game 3: Verb & Adjective Conjugation Forge (아/어요 & 았/었어요)
+- Powered by the 61 entries with `Present Polite Form` and `Past Polite Form` (38 Verbs + 22 Adjectives + `어떻다`).
+- Support **two input styles** via a quick toggle: **4-Option Choice** (with plausible conjugation distractors like `듣어요` vs `들어요` or `춥어요` vs `추워요`) and **Hangul Typing Mode** (real keyboard input with immediate diff highlighting).
+- Support **three drill directions**:
+  1. Dictionary Form (`듣다`) → **Present Polite** (`들어요`)
+  2. Dictionary Form (`듣다`) → **Past Polite** (`들었어요`)
+  3. **Tense Flip:** Present Polite (`추워요`) ↔ Past Polite (`추웠어요`)
+- **Korean Grammar Rule Badges & Mini-Hints:**
+  - Automatically classify and tag irregulars & rules in a clean helper service:
+    - `하다` → `해요 / 했어요`
+    - `ㅂ-irregular` (`춥다 → 추워요`, `덥다 → 더워요`, `어렵다 → 어려워요`, `쉽다 → 쉬워요`, `아름답다 → 아름다워요`, `무겁다 → 무거워요`, `가볍다 → 가벼워요`, `맵다 → 매워요`, `고맙다 → 고마워요`)
+    - `ㄷ-irregular` (`듣다 → 들어요`, `걷다 → 걸어요`)
+    - `ㅡ-drop` (`쓰다 → 써요`, `바쁘다 → 바빠요`, `예쁘다 → 예뻐요`)
+    - `르-irregular` (`다르다 → 달라요`)
+    - `ㅎ-irregular` (`어떻다 → 어때요`)
+    - Regular `ㅏ/ㅗ` (`아요/았어요`) vs other vowels (`어요/었어요`) + vowel contraction (`오다→와요`, `보다→봐요`, `마시다→마셔요`, `주다→줘요`).
+  - Show a concise, one-line rule explanation after answering (or on Hint click) so the user internalizes *why* it conjugates that way.
+
+### Game 4: Numbers & Counters Lab (Native vs. Sino-Korean)
+- Dedicated Korean numeracy trainer using the `Number & Counter` category (55 items) + `Time` units (`시`, `분`, `월`, `일`).
+- Include **4 focused mini-drills** selectable via clean tabs inside the Numbers Lab:
+  1. **Native vs. Sino Classifier:** Given a prompt like "Counting cups (`잔`)", "Telling minutes (`분`)", "Saying your age (`살`)", or "Floor number (`층`)", pick **Native Korean (하나, 둘...)** vs **Sino-Korean (일, 이...)** with a quick rule card.
+  2. **Counter Match:** Match an item/concept (e.g., "books", "animals", "people", "flat sheets/photos", "bottles", "cups") to the right Korean counter (`권`, `마리`, `명`, `장`, `병`, `잔`, `개`).
+  3. **Shortened Pre-Counter Form Drill:** Specifically practice the tricky Native Korean changes before counters: `하나 → 한`, `둘 → 두`, `셋 → 세`, `넷 → 네`, `스물 → 스무` (e.g., "2 bottles of water" → `물 두 병`, NOT `둘 병`).
+  4. **Real-Life Builder (Time, Prices & Quantities):** Dynamically generate realistic prompts from rules + dataset examples (e.g., `"3:15"` → `세 시 십오 분`, `"2 cats"` → `고양이 두 마리`, `"5th floor"` → `오 층`, `"Page 50"` → `오십 쪽`, `"1,000 won"` → `천 원`) using either 4-option choice or tile builder.
+
+### Game 5: Classic Quizlet Flashcards (Bonus Quick Review)
+- Minimal 3D-flip flashcard deck with Spacebar to flip, Left/Right arrows for "Still Learning" vs "Know It", audio button, and optional conjugation preview on the back for Verbs/Adjectives.
+
+---
+
+## 6. Architecture & Folder Structure
+Organize cleanly under `src/app/`:
+- `core/models/` — `vocab.model.ts`, `progress.model.ts`, `game.model.ts`
+- `core/services/`
+  - `vocab-data.service.ts` (CSV loader, sanitizer, category/subcategory selectors)
+  - `progress.service.ts` (Signal-based mastery tracker + `localStorage` persistence + Verbs Learned metrics)
+  - `korean-nlp.service.ts` (particle stripper, hover-tooltip resolver, conjugation rule classifier, distractor generator)
+  - `speech.service.ts` (`ko-KR` Web Speech TTS wrapper with graceful fallback)
+- `shared/components/` — `study-header`, `word-tooltip`, `audio-button`, `progress-ring`, `session-summary`
+- `features/`
+  - `dashboard/` (minimal home screen with Verbs Learned hero tracker, quick category filter, and 5 game cards)
+  - `games/multiple-choice/`
+  - `games/sentence-builder/`
+  - `games/conjugation-forge/`
+  - `games/numbers-counters/`
+  - `features/games/flashcards/`
+
+---
+
+## 7. Execution & Verification Plan
+Execute in clear phases:
+1. **Scaffold & Setup:** Initialize Angular 22 standalone/zoneless project + Tailwind CSS v4 (`@import "tailwindcss";`) + place CSV in `public/data/`.
+2. **Core Data & Korean NLP Engine:** Implement CSV parser, `KoreanNlpService` (hover tooltip lookup + conjugation rule tagger + number/counter generator), and `ProgressService`. Write Vitest unit tests covering CSV parsing, particle stripping (`공원에서` → `공원` + `-에서`), and conjugation rule tagging.
+3. **Minimalist UI Shell & Dashboard:** Implement the Quizlet-style layout, light/dark theme, Romanization toggle, and Verbs Learned progress dashboard.
+4. **Implement All Game Modes:** Build 4-Option Match, Sentence Organizer (with hover tooltips), Conjugation Forge, Numbers & Counters Lab, and Flashcards.
+5. **Polish & Verify:**
+   - Run `npm test` (Vitest) and ensure all tests pass.
+   - Run `npm run build` and ensure zero TypeScript or Angular template warnings/errors.
+   - Verify keyboard navigation, mobile responsiveness, Hangul font clarity, and hover tooltip positioning (no viewport overflow).
+Tip for Antigravity CLI: If you want the agents to keep quality high on a big build like this, let them complete Phases 1–3 first, quickly inspect the running app in your browser (ng serve), and then tell them to proceed with Phases 4–5 so you can tweak the visual vibe early if needed.

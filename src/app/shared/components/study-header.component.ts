@@ -1,0 +1,127 @@
+import { Component, computed, inject, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ProgressService } from '../../core/services/progress.service';
+
+@Component({
+  selector: 'app-study-header',
+  standalone: true,
+  imports: [RouterLink],
+  template: `
+    <header class="sticky top-0 z-30 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200/80 dark:border-slate-800">
+      <!-- Thin top progress bar -->
+      <div class="h-1 w-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+        <div
+          class="h-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-300 ease-out"
+          [style.width.%]="progressPercent()"
+        ></div>
+      </div>
+
+      <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <a
+            routerLink="/"
+            class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 transition"
+            title="Back to Dashboard"
+            aria-label="Back to Dashboard"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </a>
+          <div class="min-w-0">
+            <h1 class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ title() }}</h1>
+            @if (total() > 0) {
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                {{ currentDisplay() }} / {{ total() }}
+              </p>
+            }
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- Session Score & Streak Pill -->
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+            <span class="text-emerald-600 dark:text-emerald-400">{{ score() }} correct</span>
+            @if (streak() > 0) {
+              <span class="text-slate-300 dark:text-slate-600">•</span>
+              <span class="text-amber-600 dark:text-amber-400">{{ streak() }} streak</span>
+            }
+          </div>
+
+          <!-- Romanization Toggle -->
+          <button
+            type="button"
+            (click)="progress.toggleRomanization()"
+            [class]="
+              progress.settings().showRomanization
+                ? 'px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+            "
+            title="Toggle Romanization [abc]"
+          >
+            [abc]
+          </button>
+
+          <!-- Auto-play Audio Toggle -->
+          <button
+            type="button"
+            (click)="progress.toggleAutoPlayAudio()"
+            [class]="
+              progress.settings().autoPlayAudio
+                ? 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 transition cursor-pointer'
+                : 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+            "
+            title="Toggle Auto-Play Korean Audio"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            </svg>
+            <span class="hidden md:inline">Auto</span>
+          </button>
+
+          <!-- Theme Toggle -->
+          <button
+            type="button"
+            (click)="progress.toggleTheme()"
+            class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
+            title="Toggle Light / Dark Theme"
+            aria-label="Toggle Theme"
+          >
+            @if (progress.settings().theme === 'dark') {
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+              </svg>
+            } @else {
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            }
+          </button>
+        </div>
+      </div>
+    </header>
+  `,
+})
+export class StudyHeaderComponent {
+  protected readonly progress = inject(ProgressService);
+
+  readonly title = input.required<string>();
+  readonly currentIndex = input<number>(0);
+  readonly total = input<number>(0);
+  readonly score = input<number>(0);
+  readonly streak = input<number>(0);
+
+  readonly exitClicked = output<void>();
+
+  protected readonly currentDisplay = computed(() =>
+    this.total() === 0 ? 0 : Math.min(this.currentIndex() + 1, this.total())
+  );
+
+  protected readonly progressPercent = computed(() => {
+    const t = this.total();
+    if (t <= 0) return 0;
+    return Math.min(100, Math.round((this.currentIndex() / t) * 100));
+  });
+}

@@ -1,0 +1,492 @@
+import { Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { SessionSummaryData } from '../../../core/models/game.model';
+import { MorphemeResolution, VocabEntry } from '../../../core/models/vocab.model';
+import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
+import { ProgressService } from '../../../core/services/progress.service';
+import { SpeechService } from '../../../core/services/speech.service';
+import { VocabDataService } from '../../../core/services/vocab-data.service';
+import { AudioButtonComponent } from '../../../shared/components/audio-button.component';
+import { SessionSummaryComponent } from '../../../shared/components/session-summary.component';
+import { StudyHeaderComponent } from '../../../shared/components/study-header.component';
+import { TooltipAnchor, WordTooltipComponent } from '../../../shared/components/word-tooltip.component';
+
+interface SentenceTile {
+  uid: number;
+  text: string;
+}
+
+interface SentenceQuestion {
+  entry: VocabEntry;
+  expectedTokens: string[];
+  trailingPunctuation: string;
+  initialBank: SentenceTile[];
+}
+
+const ROUND_SIZE = 10;
+
+@Component({
+  selector: 'app-sentence-builder',
+  standalone: true,
+  imports: [StudyHeaderComponent, AudioButtonComponent, SessionSummaryComponent, WordTooltipComponent],
+  template: `
+    <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col">
+      <app-study-header
+        title="Sentence Organizer"
+        [currentIndex]="currentIndex()"
+        [total]="questions().length"
+        [score]="correctCount()"
+        [streak]="streak()"
+      />
+
+      <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8">
+        @if (summaryData(); as summary) {
+          <app-session-summary
+            [summary]="summary"
+            (playAgain)="startRound()"
+            (practiceMissed)="startRound(summary.missedIds)"
+          />
+        } @else if (currentQuestion(); as q) {
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs text-slate-500 dark:text-slate-400">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Hover any Korean word chip for instant morpheme &amp; particle help
+            </span>
+            <span>Keys: Enter check/next · H hint · R audio</span>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-6 sm:p-8 shadow-sm space-y-6">
+            <!-- Prompt Header -->
+            <div class="flex items-start justify-between gap-4">
+              <div class="space-y-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
+                    {{ q.entry.category }} · {{ q.entry.subcategory }}
+                  </span>
+                  @if (usedHoverHelp()) {
+                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+                      Tooltip used
+                    </span>
+                  }
+                </div>
+                <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug">
+                  {{ q.entry.exampleEn }}
+                </h2>
+              </div>
+
+              <app-audio-button [text]="q.entry.exampleKo" size="sm" />
+            </div>
+
+            <!-- Answer Construction Zone -->
+            <div
+              class="min-h-24 rounded-xl border-2 border-dashed p-4 flex flex-wrap items-center gap-2 transition"
+              [class]="answerZoneClass()"
+            >
+              @if (placedTiles().length === 0) {
+                <span class="text-sm text-slate-400 dark:text-slate-500 select-none">
+                  Click Korean word chips below to build the sentence...
+                </span>
+              } @else {
+                @for (tile of placedTiles(); track tile.uid) {
+                  <div class="relative inline-flex items-center">
+                    <button
+                      type="button"
+                      [disabled]="checked()"
+                      (click)="removeTile(tile)"
+                      (mouseenter)="onHoverTile(tile.text, $event)"
+                      (mouseleave)="clearTooltip()"
+                      class="hangul px-3.5 py-2 rounded-xl border border-indigo-300 dark:border-indigo-500/50 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-900 dark:text-indigo-100 font-semibold text-base shadow-xs hover:bg-indigo-100 dark:hover:bg-indigo-500/30 transition cursor-pointer disabled:cursor-default"
+                    >
+                      {{ tile.text }}
+                    </button>
+                  </div>
+                }
+                @if (q.trailingPunctuation) {
+                  <span class="hangul text-lg font-bold text-slate-400 dark:text-slate-500 pl-0.5">
+                    {{ q.trailingPunctuation }}
+                  </span>
+                }
+              }
+            </div>
+
+            <!-- Shuffled Word Bank -->
+            <div class="space-y-2">
+              <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Word Bank (hover or tap ? for meaning)
+              </div>
+              <div class="flex flex-wrap gap-2.5 min-h-14">
+                @for (tile of bankTiles(); track tile.uid) {
+                  <div class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 shadow-xs hover:border-indigo-400 dark:hover:border-indigo-500 transition">
+                    <button
+                      type="button"
+                      [disabled]="checked()"
+                      (click)="placeTile(tile)"
+                      (mouseenter)="onHoverTile(tile.text, $event)"
+                      (mouseleave)="clearTooltip()"
+                      class="hangul px-3.5 py-2 text-base font-semibold text-slate-800 dark:text-slate-100 cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                    >
+                      {{ tile.text }}
+                    </button>
+                    <button
+                      type="button"
+                      (click)="onTapInfo(tile.text, $event)"
+                      class="pr-2.5 pl-1 py-2 text-[11px] font-bold text-slate-400 hover:text-indigo-500 dark:hover:text-indigo-300 cursor-pointer"
+                      title="Inspect word & particle"
+                      aria-label="Inspect Korean word"
+                    >
+                      ?
+                    </button>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <!-- Action Controls -->
+            @if (!checked()) {
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    (click)="clearPlaced()"
+                    [disabled]="placedTiles().length === 0"
+                    class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 disabled:opacity-40 transition cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    (click)="placeHintTile()"
+                    [disabled]="bankTiles().length === 0"
+                    class="px-3.5 py-2 rounded-xl border border-amber-200 dark:border-amber-500/30 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:opacity-40 transition cursor-pointer"
+                  >
+                    Hint Next Tile (H)
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  (click)="checkAnswer()"
+                  [disabled]="bankTiles().length > 0"
+                  class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-40 transition cursor-pointer"
+                >
+                  Check Answer (Enter)
+                </button>
+              </div>
+            } @else {
+              <!-- Result Banner -->
+              <div
+                class="rounded-xl border p-4 animate-pop"
+                [class]="
+                  isCorrect()
+                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10'
+                    : 'border-rose-200 dark:border-rose-500/30 bg-rose-50/70 dark:bg-rose-500/10'
+                "
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="space-y-1">
+                    <div
+                      class="text-xs font-bold uppercase tracking-wider"
+                      [class]="isCorrect() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'"
+                    >
+                      {{ isCorrect() ? 'Perfect Sentence!' : 'Correct Order:' }}
+                    </div>
+                    <p class="hangul text-lg font-bold text-slate-900 dark:text-white">
+                      {{ q.entry.exampleKo }}
+                    </p>
+                    <p class="text-xs text-slate-600 dark:text-slate-300">
+                      Focus word: <span class="hangul font-semibold">{{ q.entry.korean }}</span> — {{ q.entry.english }}
+                    </p>
+                  </div>
+                  <app-audio-button [text]="q.entry.exampleKo" size="sm" />
+                </div>
+
+                <div class="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    (click)="nextQuestion()"
+                    class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer"
+                  >
+                    {{ currentIndex() + 1 >= questions().length ? 'See Results' : 'Continue (Enter)' }}
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </main>
+
+      <!-- Floating Morpheme Tooltip -->
+      <app-word-tooltip
+        [resolution]="tooltipResolution()"
+        [anchor]="tooltipAnchor()"
+        [showRomanization]="progress.settings().showRomanization"
+      />
+    </div>
+  `,
+})
+export class SentenceBuilderComponent {
+  private readonly vocabData = inject(VocabDataService);
+  protected readonly progress = inject(ProgressService);
+  private readonly nlp = inject(KoreanNlpService);
+  private readonly speech = inject(SpeechService);
+
+  protected readonly questions = signal<SentenceQuestion[]>([]);
+  protected readonly currentIndex = signal<number>(0);
+  protected readonly placedTiles = signal<SentenceTile[]>([]);
+  protected readonly bankTiles = signal<SentenceTile[]>([]);
+  protected readonly checked = signal<boolean>(false);
+  protected readonly isCorrect = signal<boolean>(false);
+  protected readonly usedHoverHelp = signal<boolean>(false);
+
+  protected readonly correctCount = signal<number>(0);
+  protected readonly wrongCount = signal<number>(0);
+  protected readonly streak = signal<number>(0);
+  protected readonly bestStreak = signal<number>(0);
+  protected readonly missedIds = signal<string[]>([]);
+  protected readonly summaryData = signal<SessionSummaryData | null>(null);
+
+  protected readonly tooltipResolution = signal<MorphemeResolution | null>(null);
+  protected readonly tooltipAnchor = signal<TooltipAnchor | null>(null);
+
+  protected readonly currentQuestion = computed(() => this.questions()[this.currentIndex()] ?? null);
+
+  private initialized = false;
+
+  constructor() {
+    effect(() => {
+      const all = this.vocabData.entries();
+      if (all.length > 0 && !this.initialized) {
+        this.initialized = true;
+        this.startRound();
+      }
+    });
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (this.summaryData()) return;
+    const q = this.currentQuestion();
+    if (!q) return;
+
+    if (event.key === 'Enter') {
+      if (this.checked()) {
+        event.preventDefault();
+        this.nextQuestion();
+      } else if (this.bankTiles().length === 0) {
+        event.preventDefault();
+        this.checkAnswer();
+      }
+    } else if (event.key.toLowerCase() === 'r') {
+      event.preventDefault();
+      this.speech.speak(q.entry.exampleKo);
+    } else if (event.key.toLowerCase() === 'h' && !this.checked()) {
+      event.preventDefault();
+      this.placeHintTile();
+    }
+  }
+
+  startRound(onlyIds?: string[]): void {
+    const all = this.vocabData.entries().filter((e) => e.exampleKo && e.exampleEn);
+    if (all.length === 0) return;
+
+    const filtered = onlyIds
+      ? all.filter((e) => onlyIds.includes(e.id))
+      : this.progress.filterEntries(all);
+
+    const pool = (filtered.length > 0 ? filtered : all).filter(
+      (e) => e.exampleKo.trim().split(/\s+/).length >= 2
+    );
+
+    const chosen = this.nlp.shuffle(pool).slice(0, ROUND_SIZE);
+    let uidCounter = 1;
+
+    const built: SentenceQuestion[] = chosen.map((entry) => {
+      const raw = entry.exampleKo.trim();
+      const punctMatch = raw.match(/([.?!]+)$/);
+      const trailingPunctuation = punctMatch ? punctMatch[1] : '';
+      const body = trailingPunctuation ? raw.slice(0, -trailingPunctuation.length).trim() : raw;
+      const expectedTokens = body.split(/\s+/).filter(Boolean);
+
+      const tiles: SentenceTile[] = expectedTokens.map((text) => ({
+        uid: uidCounter++,
+        text,
+      }));
+
+      let shuffled = this.nlp.shuffle(tiles);
+      if (
+        shuffled.length > 1 &&
+        shuffled.every((t, i) => t.text === expectedTokens[i])
+      ) {
+        shuffled = [...shuffled.slice(1), shuffled[0]];
+      }
+
+      return {
+        entry,
+        expectedTokens,
+        trailingPunctuation,
+        initialBank: shuffled,
+      };
+    });
+
+    this.questions.set(built);
+    this.currentIndex.set(0);
+    this.correctCount.set(0);
+    this.wrongCount.set(0);
+    this.streak.set(0);
+    this.bestStreak.set(0);
+    this.missedIds.set([]);
+    this.summaryData.set(null);
+    this.loadQuestionTiles(built[0]);
+  }
+
+  placeTile(tile: SentenceTile): void {
+    if (this.checked()) return;
+    this.clearTooltip();
+    this.bankTiles.update((list) => list.filter((t) => t.uid !== tile.uid));
+    this.placedTiles.update((list) => [...list, tile]);
+  }
+
+  removeTile(tile: SentenceTile): void {
+    if (this.checked()) return;
+    this.clearTooltip();
+    this.placedTiles.update((list) => list.filter((t) => t.uid !== tile.uid));
+    this.bankTiles.update((list) => [...list, tile]);
+  }
+
+  clearPlaced(): void {
+    if (this.checked()) return;
+    this.clearTooltip();
+    const placed = this.placedTiles();
+    if (placed.length === 0) return;
+    this.bankTiles.update((list) => [...list, ...placed]);
+    this.placedTiles.set([]);
+  }
+
+  placeHintTile(): void {
+    if (this.checked()) return;
+    const q = this.currentQuestion();
+    if (!q) return;
+
+    // Find first mismatch or next expected slot
+    const placed = this.placedTiles();
+    let mismatchIdx = placed.findIndex((t, i) => t.text !== q.expectedTokens[i]);
+    if (mismatchIdx !== -1) {
+      // Return mismatched tail back to bank
+      const keep = placed.slice(0, mismatchIdx);
+      const returned = placed.slice(mismatchIdx);
+      this.placedTiles.set(keep);
+      this.bankTiles.update((b) => [...b, ...returned]);
+    }
+
+    const nextIdx = this.placedTiles().length;
+    const neededText = q.expectedTokens[nextIdx];
+    if (!neededText) return;
+
+    const match = this.bankTiles().find((t) => t.text === neededText);
+    if (match) {
+      this.placeTile(match);
+    }
+  }
+
+  checkAnswer(): void {
+    const q = this.currentQuestion();
+    if (!q || this.checked() || this.bankTiles().length > 0) return;
+
+    const attempt = this.placedTiles().map((t) => t.text).join(' ');
+    const expected = q.expectedTokens.join(' ');
+    const correct = attempt === expected;
+
+    this.checked.set(true);
+    this.isCorrect.set(correct);
+    this.progress.recordResult(q.entry.id, correct);
+
+    if (correct) {
+      this.correctCount.update((c) => c + 1);
+      this.streak.update((s) => {
+        const next = s + 1;
+        if (next > this.bestStreak()) this.bestStreak.set(next);
+        return next;
+      });
+    } else {
+      this.wrongCount.update((w) => w + 1);
+      this.streak.set(0);
+      this.missedIds.update((ids) => (ids.includes(q.entry.id) ? ids : [...ids, q.entry.id]));
+    }
+
+    if (this.progress.settings().autoPlayAudio) {
+      this.speech.speak(q.entry.exampleKo);
+    }
+  }
+
+  nextQuestion(): void {
+    const nextIdx = this.currentIndex() + 1;
+    if (nextIdx >= this.questions().length) {
+      this.summaryData.set({
+        gameTitle: 'Sentence Organizer',
+        totalQuestions: this.questions().length,
+        correctCount: this.correctCount(),
+        wrongCount: this.wrongCount(),
+        bestStreak: this.bestStreak(),
+        missedIds: this.missedIds(),
+      });
+      return;
+    }
+
+    this.currentIndex.set(nextIdx);
+    this.loadQuestionTiles(this.questions()[nextIdx]);
+  }
+
+  onHoverTile(token: string, event: MouseEvent): void {
+    const target = event.currentTarget as HTMLElement | null;
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    this.showTooltipFor(token, rect);
+  }
+
+  onTapInfo(token: string, event: MouseEvent): void {
+    event.stopPropagation();
+    const target = (event.currentTarget as HTMLElement | null)?.parentElement;
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+
+    if (this.tooltipResolution()?.surface === token) {
+      this.clearTooltip();
+      return;
+    }
+    this.showTooltipFor(token, rect);
+  }
+
+  clearTooltip(): void {
+    this.tooltipResolution.set(null);
+    this.tooltipAnchor.set(null);
+  }
+
+  answerZoneClass(): string {
+    if (!this.checked()) {
+      return 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40';
+    }
+    return this.isCorrect()
+      ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-500/10'
+      : 'border-rose-500 bg-rose-50/40 dark:bg-rose-500/10 animate-shake';
+  }
+
+  private showTooltipFor(token: string, rect: DOMRect): void {
+    const res = this.nlp.resolveToken(token, this.vocabData.entries());
+    this.tooltipResolution.set(res);
+    this.tooltipAnchor.set({
+      top: rect.top,
+      left: rect.left,
+      width: rect.width,
+      bottom: rect.bottom,
+    });
+    this.usedHoverHelp.set(true);
+  }
+
+  private loadQuestionTiles(q: SentenceQuestion | undefined): void {
+    this.clearTooltip();
+    this.checked.set(false);
+    this.isCorrect.set(false);
+    this.usedHoverHelp.set(false);
+    this.placedTiles.set([]);
+    this.bankTiles.set(q ? [...q.initialBank] : []);
+  }
+}
