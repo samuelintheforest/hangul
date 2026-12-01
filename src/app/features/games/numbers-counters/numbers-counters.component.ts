@@ -559,6 +559,7 @@ export class NumbersCountersComponent {
   protected readonly questions = signal<LabQuestion[]>([]);
   protected readonly currentIndex = signal<number>(0);
   protected readonly selectedAnswer = signal<string | null>(null);
+  protected readonly gradeCorrect = signal<boolean | null>(null);
 
   protected readonly placedTokens = signal<{ uid: number; text: string }[]>([]);
   protected readonly bankTokens = signal<{ uid: number; text: string }[]>([]);
@@ -587,10 +588,7 @@ export class NumbersCountersComponent {
     this.activeTab() === 'drag-match' ? this.dragBoards().length : this.questions().length
   );
   protected readonly answered = computed(() => this.selectedAnswer() !== null);
-  protected readonly isCorrect = computed(() => {
-    const q = this.currentQuestion();
-    return q !== null && this.selectedAnswer() === q.correctAnswer;
-  });
+  protected readonly isCorrect = computed(() => this.gradeCorrect() === true);
 
   protected readonly activeTabLabel = computed(
     () => this.tabs.find((t) => t.id === this.activeTab())?.label ?? ''
@@ -676,6 +674,7 @@ export class NumbersCountersComponent {
 
     this.currentIndex.set(0);
     this.selectedAnswer.set(null);
+    this.gradeCorrect.set(null);
     this.correctCount.set(0);
     this.wrongCount.set(0);
     this.streak.set(0);
@@ -900,12 +899,12 @@ export class NumbersCountersComponent {
 
   selectOption(option: string): void {
     if (this.answered()) return;
-    this.gradeAnswer(option);
+    this.gradeAnswer(option, option === this.currentQuestion()?.correctAnswer);
   }
 
   onWriteSubmit(event: WriteSubmitEvent): void {
     if (this.answered()) return;
-    this.gradeAnswer(event.value);
+    this.gradeAnswer(event.value, event.correct);
   }
 
   placeBuilderTile(tile: { uid: number; text: string }): void {
@@ -929,7 +928,7 @@ export class NumbersCountersComponent {
   submitBuilderTiles(): void {
     if (this.answered() || this.bankTokens().length > 0) return;
     const answer = this.placedTokens().map((t) => t.text).join(' ');
-    this.gradeAnswer(answer);
+    this.gradeAnswer(answer, answer === this.currentQuestion()?.correctAnswer);
   }
 
   nextQuestion(): void {
@@ -948,7 +947,11 @@ export class NumbersCountersComponent {
 
     this.currentIndex.set(nextIdx);
     this.selectedAnswer.set(null);
-    this.writeInput()?.reset();
+    this.gradeCorrect.set(null);
+    const shouldFocus =
+      (this.activeTab() === 'shortened' && this.writeMode()) ||
+      (this.activeTab() === 'builder' && this.builderMode() === 'write');
+    this.writeInput()?.reset(shouldFocus);
     this.setupBuilderTokensForCurrent();
   }
 
@@ -997,12 +1000,12 @@ export class NumbersCountersComponent {
     this.bankTokens.set(this.nlp.shuffle(tiles));
   }
 
-  private gradeAnswer(answer: string): void {
+  private gradeAnswer(answer: string, correct: boolean): void {
     const q = this.currentQuestion();
     if (!q) return;
 
     this.selectedAnswer.set(answer);
-    const correct = answer.trim() === q.correctAnswer;
+    this.gradeCorrect.set(correct);
 
     if (q.linkedKoreanKey) {
       const matched = this.vocabData

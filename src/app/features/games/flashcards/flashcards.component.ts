@@ -319,6 +319,9 @@ export class FlashcardsComponent implements OnDestroy {
     if (event.code === 'Space') {
       event.preventDefault();
       this.toggleFlip();
+    } else if (event.key === 'Enter' && this.writePractice() && this.writeChecked() && this.isFlipped()) {
+      event.preventDefault();
+      this.gradeCard(this.writeCorrect() === true);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
       this.gradeCard(false);
@@ -481,6 +484,9 @@ export class FlashcardsComponent implements OnDestroy {
     this.settleTimer = setTimeout(() => {
       this.hideBackContent.set(false);
       this.isAdvancing.set(false);
+      if (this.writePractice()) {
+        this.writeInput()?.focus();
+      }
       if (
         this.progress.settings().autoPlayAudio &&
         nextCard &&

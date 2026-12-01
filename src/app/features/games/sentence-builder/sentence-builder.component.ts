@@ -629,6 +629,6 @@ export class SentenceBuilderComponent {
     this.usedHoverHelp.set(false);
     this.placedTiles.set([]);
     this.bankTiles.set(q ? [...q.initialBank] : []);
-    this.writeInput()?.reset();
+    this.writeInput()?.reset(this.inputMode() === 'write');
   }
 }

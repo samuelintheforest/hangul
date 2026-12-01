@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
 
 export interface WriteSubmitEvent {
   value: string;
@@ -12,15 +12,21 @@ export function normalizeKoreanAnswer(text: string): string {
     .replace(/\s+/g, ' ');
 }
 
+export function normalizeKoreanForCompare(text: string): string {
+  return normalizeKoreanAnswer(text)
+    .replace(/,/g, '')
+    .toLowerCase();
+}
+
 export function isKoreanWriteMatch(
   attempt: string,
   expected: string,
   acceptedVariants: string[] = []
 ): boolean {
-  const normAttempt = normalizeKoreanAnswer(attempt);
+  const normAttempt = normalizeKoreanForCompare(attempt);
   if (!normAttempt) return false;
   const targets = [expected, ...acceptedVariants]
-    .map((t) => normalizeKoreanAnswer(t))
+    .map((t) => normalizeKoreanForCompare(t))
     .filter(Boolean);
   return targets.includes(normAttempt);
 }
@@ -32,6 +38,7 @@ export function isKoreanWriteMatch(
     <form (submit)="onSubmit($event)" class="space-y-3">
       <div class="flex flex-col sm:flex-row gap-2">
         <input
+          #inputEl
           type="text"
           [value]="value()"
           (input)="onInput($event)"
@@ -97,6 +104,8 @@ export function isKoreanWriteMatch(
   `,
 })
 export class HangulWriteInputComponent {
+  private readonly inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
+
   readonly expected = input.required<string>();
   readonly acceptedVariants = input<string[]>([]);
   readonly placeholder = input<string>('Type Korean Hangul...');
@@ -118,8 +127,8 @@ export class HangulWriteInputComponent {
   });
 
   protected readonly diffChars = computed(() => {
-    const typed = normalizeKoreanAnswer(this.value());
-    const exp = this.cleanExpected();
+    const typed = normalizeKoreanForCompare(this.value());
+    const exp = normalizeKoreanForCompare(this.expected());
     if (!typed) return [];
     return Array.from(typed).map((char, idx) => ({
       char,
@@ -127,8 +136,17 @@ export class HangulWriteInputComponent {
     }));
   });
 
-  reset(): void {
+  reset(focusAfter = false): void {
     this.value.set('');
+    if (focusAfter) {
+      this.focus();
+    }
+  }
+
+  focus(): void {
+    setTimeout(() => {
+      this.inputEl()?.nativeElement?.focus();
+    }, 0);
   }
 
   onInput(event: Event): void {
@@ -139,7 +157,6 @@ export class HangulWriteInputComponent {
     if (this.answered()) return;
     const exp = this.cleanExpected();
     const current = this.value();
-    // Find first mismatch or append next expected character
     let prefixLen = 0;
     while (prefixLen < current.length && prefixLen < exp.length && current[prefixLen] === exp[prefixLen]) {
       prefixLen++;
@@ -154,6 +171,7 @@ export class HangulWriteInputComponent {
     if (this.answered()) return;
     const raw = this.value().trim();
     if (!raw) return;
+    this.inputEl()?.nativeElement?.blur();
     const correct = isKoreanWriteMatch(raw, this.expected(), this.acceptedVariants());
     this.submitted.emit({ value: raw, correct });
   }

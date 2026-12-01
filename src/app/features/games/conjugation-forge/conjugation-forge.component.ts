@@ -266,10 +266,8 @@ export class ConjugationForgeComponent {
 
   protected readonly currentQuestion = computed(() => this.questions()[this.currentIndex()] ?? null);
   protected readonly answered = computed(() => this.selectedAnswer() !== null);
-  protected readonly isCorrect = computed(() => {
-    const q = this.currentQuestion();
-    return q !== null && this.selectedAnswer() === q.expectedAnswer;
-  });
+  protected readonly isCorrect = computed(() => this.gradeCorrect() === true);
+  protected readonly gradeCorrect = signal<boolean | null>(null);
 
   private initialized = false;
 
@@ -391,6 +389,7 @@ export class ConjugationForgeComponent {
     this.questions.set(built);
     this.currentIndex.set(0);
     this.selectedAnswer.set(null);
+    this.gradeCorrect.set(null);
     this.showHint.set(false);
     this.correctCount.set(0);
     this.wrongCount.set(0);
@@ -407,12 +406,12 @@ export class ConjugationForgeComponent {
 
   submitChoice(option: string): void {
     if (this.answered()) return;
-    this.gradeAnswer(option);
+    this.gradeAnswer(option, option === this.currentQuestion()?.expectedAnswer);
   }
 
   onWriteSubmit(event: WriteSubmitEvent): void {
     if (this.answered()) return;
-    this.gradeAnswer(event.value);
+    this.gradeAnswer(event.value, event.correct);
   }
 
   nextQuestion(): void {
@@ -431,8 +430,9 @@ export class ConjugationForgeComponent {
 
     this.currentIndex.set(nextIdx);
     this.selectedAnswer.set(null);
+    this.gradeCorrect.set(null);
     this.showHint.set(false);
-    this.writeInput()?.reset();
+    this.writeInput()?.reset(this.inputStyle() === 'typing');
 
     if (this.progress.settings().autoPlayAudio) {
       this.speech.speak(this.questions()[nextIdx].promptForm);
@@ -488,12 +488,12 @@ export class ConjugationForgeComponent {
     return 'border-[#d6d0c4] dark:border-[#343b46] text-stone-400';
   }
 
-  private gradeAnswer(answer: string): void {
+  private gradeAnswer(answer: string, correct: boolean): void {
     const q = this.currentQuestion();
     if (!q) return;
 
     this.selectedAnswer.set(answer);
-    const correct = answer === q.expectedAnswer;
+    this.gradeCorrect.set(correct);
     this.progress.recordResult(q.entry.id, correct);
 
     if (correct) {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   AudioReadMode,
@@ -315,7 +315,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                   Deck Scope
                 </span>
 
-                @for (opt of scopeOptions; track opt.value) {
+                @for (opt of scopeOptions(); track opt.value) {
                   <button
                     type="button"
                     (click)="setScope(opt.value)"
@@ -391,6 +391,19 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                 </div>
               </div>
             </div>
+
+            @if (filteredCount() === 0 && progress.activeFilter().scope !== 'all') {
+              <div class="rounded-sm border border-amber-500/50 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
+                <span>0 words match this filter yet — games will fall back to the full deck until cards enter this state.</span>
+                <button
+                  type="button"
+                  (click)="setScope('all')"
+                  class="px-2 py-0.5 rounded-sm bg-amber-700 text-white font-semibold hover:bg-amber-800 transition cursor-pointer"
+                >
+                  Reset to All
+                </button>
+              </div>
+            }
 
             <!-- Multi-Deck Category + Status Selector -->
             @if (showCategoryPicker()) {
@@ -890,14 +903,21 @@ export class DashboardComponent {
   protected readonly importError = signal<string | null>(null);
   protected readonly confirmResetProgress = signal(false);
 
-  protected readonly scopeOptions: { value: FilterScope; label: string }[] = [
-    { value: 'all', label: 'All (374)' },
+  protected readonly scopeOptions = computed<{ value: FilterScope; label: string }[]>(() => [
+    { value: 'all', label: `All (${this.vocabData.entries().length})` },
     { value: 'category', label: 'Multi-Deck' },
     { value: 'learning', label: 'Still Learning' },
     { value: 'new', label: 'New Only' },
     { value: 'unmastered', label: 'Unmastered' },
     { value: 'missed', label: 'Missed' },
-  ];
+  ]);
+
+  @HostListener('window:keydown.escape')
+  onEscape(): void {
+    if (this.showSettings()) {
+      this.showSettings.set(false);
+    }
+  }
 
   protected readonly statusSubFilters: { value: StatusSubFilter; label: string }[] = [
     { value: 'all', label: 'All' },

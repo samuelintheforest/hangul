@@ -101,6 +101,28 @@ interface CheatRow {
           </div>
         </div>
 
+        <!-- Mobile Quick Text Size -->
+        <div class="sm:hidden border-t border-[#e5dfd4] dark:border-[#242931] px-3 py-1.5 flex items-center justify-between gap-2 bg-[#f4f1ea]/90 dark:bg-[#131518]/90">
+          <span class="text-[11px] font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Text Size
+          </span>
+          <div class="inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
+            @for (sz of textSizes; track sz.value) {
+              <button
+                type="button"
+                (click)="progress.setTextSize(sz.value)"
+                [class]="
+                  progress.settings().textSize === sz.value
+                    ? 'px-2 py-0.5 rounded-xs text-[11px] font-mono font-bold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 cursor-pointer'
+                    : 'px-2 py-0.5 rounded-xs text-[11px] font-mono font-semibold text-stone-500 dark:text-stone-400 cursor-pointer'
+                "
+              >
+                {{ sz.label }}
+              </button>
+            }
+          </div>
+        </div>
+
         <!-- Section Navigation Tabs -->
         <div class="border-t border-[#e5dfd4] dark:border-[#242931] bg-[#fdfbf7]/80 dark:bg-[#171a1f]/90">
           <div class="max-w-5xl mx-auto px-3 sm:px-6 py-2 flex items-center gap-1.5 overflow-x-auto">
@@ -753,6 +775,45 @@ interface CheatRow {
                   </div>
                 </div>
               </div>
+
+              <!-- Lesson 9.2 Past Tense -->
+              <div class="rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h2 class="text-lg font-bold tracking-tight">Lesson 9.2 · Past Tense (<span class="hangul">-았어요 / -었어요 / 했어요</span>)</h2>
+                  <span class="px-2 py-0.5 rounded-xs bg-amber-700/10 text-amber-800 dark:text-amber-300 text-[11px] font-mono font-bold">
+                    COMPLETED ACTION
+                  </span>
+                </div>
+                <p class="text-sm text-stone-600 dark:text-stone-400">
+                  Follow the exact same vowel harmony as present polite <span class="hangul font-semibold">-아요/-어요</span>, adding the past marker <span class="hangul font-semibold">ㅆ</span> under the syllable before <span class="hangul font-semibold">어요</span>:
+                </p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+                  <div class="rounded-sm border border-[#e5dfd4] dark:border-[#2e343d] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div class="font-mono text-[11px] uppercase text-teal-800 dark:text-teal-300 font-bold">ㅏ / ㅗ → -았어요</div>
+                      <div class="hangul font-bold mt-1">가다 → 갔어요</div>
+                      <div class="hangul text-xs text-stone-600 dark:text-stone-400">오다 → 왔어요</div>
+                    </div>
+                    <app-audio-button text="갔어요. 왔어요." size="sm" />
+                  </div>
+                  <div class="rounded-sm border border-[#e5dfd4] dark:border-[#2e343d] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div class="font-mono text-[11px] uppercase text-amber-800 dark:text-amber-300 font-bold">Other Vowels → -었어요</div>
+                      <div class="hangul font-bold mt-1">먹다 → 먹었어요</div>
+                      <div class="hangul text-xs text-stone-600 dark:text-stone-400">마시다 → 마셨어요</div>
+                    </div>
+                    <app-audio-button text="먹었어요. 마셨어요." size="sm" />
+                  </div>
+                  <div class="rounded-sm border border-[#e5dfd4] dark:border-[#2e343d] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div class="font-mono text-[11px] uppercase text-emerald-800 dark:text-emerald-300 font-bold">하다 → 했어요</div>
+                      <div class="hangul font-bold mt-1">공부하다 → 공부했어요</div>
+                      <div class="hangul text-xs text-stone-600 dark:text-stone-400">운동하다 → 운동했어요</div>
+                    </div>
+                    <app-audio-button text="공부했어요. 운동했어요." size="sm" />
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
         }
@@ -914,7 +975,7 @@ export class GrammarGuideComponent {
   ];
 
   protected readonly batchimInfo = computed(() => {
-    const clean = this.batchimInput().trim();
+    const clean = this.batchimInput().trim().replace(/[.,?!'"()]+$/g, '');
     if (!clean) {
       return { valid: false, clean: '', lastChar: '', hasBatchim: null as boolean | null, finalConsonant: '' };
     }

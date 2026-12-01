@@ -459,7 +459,7 @@ export class MultipleChoiceComponent {
     this.selectedId.set(null);
     this.writeResult.set(null);
     this.showHint.set(false);
-    this.writeInput()?.reset();
+    this.writeInput()?.reset(this.inputMode() === 'write');
 
     const nextQ = this.questions()[nextIdx];
     if (
