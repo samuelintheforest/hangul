@@ -47,6 +47,7 @@ EXTRA_SYMBOLS = [
     0x2022,  # •
     0x2190, 0x2191, 0x2192, 0x2193, 0x2194,  # ← ↑ → ↓ ↔
     0x25A1, 0x25CF, 0x25CB,  # □ ● ○
+    0x266A,  # ♪
     0x2713, 0x2715,  # ✓ ✕
 ]
 
@@ -87,7 +88,8 @@ def rasterize_glyph_1bpp(
     # Center narrow ASCII slightly, keep Hangul crisp inside box
     is_wide = cp >= 0x3000
     draw_x = 0 if is_wide else max(0, -bbox[0])
-    draw.text((draw_x, y_offset), ch, fill=255, font=font)
+    adj_y = y_offset if is_wide else (y_offset - 1)
+    draw.text((draw_x, adj_y), ch, fill=255, font=font)
 
     if is_wide:
         advance = box

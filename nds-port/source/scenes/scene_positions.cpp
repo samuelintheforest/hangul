@@ -24,10 +24,10 @@ struct PosSpec {
 };
 
 constexpr PosSpec kPosSpecs[11] = {
-    {"위", "on top of", "책상 위에 컴퓨터가 있어요.", "Computer on top of desk.", nullptr, 0.0f, 1.35f, 0.0f, false, true},
+    {"위", "on top", "책상 위에 컴퓨터가 있어요.", "Computer on top of desk.", nullptr, 0.0f, 1.35f, 0.0f, false, true},
     {"아래", "under", "의자 아래에 공이 있어요.", "Ball under the chair.", "밑", 0.0f, -0.70f, 0.0f, false, true},
-    {"밑", "underneath", "책상 밑에 가방이 있어요.", "Bag under the desk.", "아래", 0.0f, -0.70f, 0.0f, false, true},
-    {"앞", "in front of", "도서관 앞에서 친구를 만나요.", "Meet in front of library.", nullptr, 0.0f, -0.65f, 1.75f, false, true},
+    {"밑", "below", "책상 밑에 가방이 있어요.", "Bag under the desk.", "아래", 0.0f, -0.70f, 0.0f, false, true},
+    {"앞", "in front", "도서관 앞에서 친구를 만나요.", "Meet in front of library.", nullptr, 0.0f, -0.65f, 1.75f, false, true},
     {"뒤", "behind", "학교 뒤에 공원이 있어요.", "Park behind the school.", nullptr, 0.0f, -0.65f, -1.75f, false, true},
     {"옆", "next to", "학교 옆에 편의점이 있어요.", "Store next to school.", nullptr, 1.10f, -0.65f, 0.0f, false, false},
     {"사이", "between", "가게하고 카페 사이에 식당이 있어요.", "Between store and cafe.", nullptr, 0.0f, -0.55f, 0.0f, true, true},

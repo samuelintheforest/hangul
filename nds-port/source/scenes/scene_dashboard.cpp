@@ -188,7 +188,7 @@ public:
     const char* vf = s.verbDisplayForm == VerbDisplayForm::Present ? "Pres" : (s.verbDisplayForm == VerbDisplayForm::Past ? "Past" : "Basic");
     const char* sp = s.audioSpeed == AudioSpeedMode::UltraSlow ? "Ultra" : (s.audioSpeed == AudioSpeedMode::Slow ? "Slow" : "Norm");
     char foot[64];
-    std::snprintf(foot, sizeof(foot), "Deck: %d  |  Verb: %s  |  Spd: %s  |  Audio: %s",
+    std::snprintf(foot, sizeof(foot), "Deck:%d | %s | %s | Audio:%s",
                   static_cast<int>(filtered.size()), vf, sp, ctx.audio.isReady() ? "OK" : "OFF");
     top.drawCard(Rect{6, 168, 244, 19}, pal.surfaceAlt, pal.border);
     top.drawText(10, 171, foot, pal.textMuted, FontSize::Small12);
@@ -213,8 +213,8 @@ public:
           {{4, 70, 122, 36}, "03 Conjugation", "아/어/해요 Rules", pal.amber},
           {{130, 70, 122, 36}, "04 Numbers Lab", "Drag + Counters", pal.teal},
           {{4, 110, 122, 36}, "05 Flashcards", "Zero-Peek + Write", pal.amber},
-          {{130, 110, 122, 36}, "06 3D Space", "HW 3D Prepositions", pal.teal},
-          {{4, 150, 122, 36}, "07 Calendar", "Visual Drag + Dates", pal.amber},
+          {{130, 110, 122, 36}, "06 3D Space", "3D Prepositions", pal.teal},
+          {{4, 150, 122, 36}, "07 Calendar", "Drag + Full Dates", pal.amber},
           {{130, 150, 122, 36}, "08 Grammar", "6-Topic Guide", pal.emerald},
       };
       for (const auto& b : btns) {

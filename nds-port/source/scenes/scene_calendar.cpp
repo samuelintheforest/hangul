@@ -181,9 +181,9 @@ public:
 
       // Relative Timeline strip
       top.drawCard(Rect{6, 136, 244, 50}, pal.surface, pal.border);
-      top.drawText(12, 141, "Years: 작년(Last) · 올해(This) · 내년(Next)", pal.textMuted);
-      top.drawText(12, 156, "Weeks: 지난주 · 이번 주 · 다음 주 · 주말", pal.textMuted);
-      top.drawText(12, 171, "Days:  어제(Yest) · 오늘(Today) · 내일(Tmrw)", pal.amber);
+      top.drawText(10, 141, "Yr: 작년(Last) · 올해(This) · 내년(Next)", pal.textMuted);
+      top.drawText(10, 156, "Wk: 지난주 · 이번 주 · 다음 주 · 주말", pal.textMuted);
+      top.drawText(10, 171, "Day: 어제(Yest) · 오늘(Now) · 내일(Tmrw)", pal.amber);
       return;
     }
 

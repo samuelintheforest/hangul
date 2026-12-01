@@ -43,6 +43,8 @@ int main(int argc, char** argv) {
   (void)argc;
   (void)argv;
 
+  defaultExceptionHandler();
+
   // Main Engine (Hardware 3D + BG3 16-bit HUD) on Top Screen; Sub Engine (BG3) on Touch Screen
   lcdMainOnTop();
   videoSetMode(MODE_5_3D);
