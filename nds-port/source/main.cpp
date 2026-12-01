@@ -8,16 +8,41 @@
 #include <memory>
 
 #ifdef __BLOCKSDS__
+extern "C" VoidFn irqTable[32];
+
+static void pumpPendingIrqs() {
+  if (REG_IPC_FIFO_CR & IPC_FIFO_ERROR) {
+    REG_IPC_FIFO_CR |= IPC_FIFO_ERROR;
+  }
+  uint32_t pending = REG_IE & REG_IF;
+  if ((REG_IPC_FIFO_CR & IPC_FIFO_RECV_EMPTY) == 0) {
+    pending |= IRQ_RECV_FIFO;
+  }
+  while (pending) {
+    int bit = __builtin_ctz(pending);
+    uint32_t mask = 1u << bit;
+    pending &= ~mask;
+    REG_IF = mask;
+    INTR_WAIT_FLAGS |= mask;
+    if (irqTable[bit]) {
+      int oldIme = enterCriticalSection();
+      irqTable[bit]();
+      leaveCriticalSection(oldIme);
+    }
+  }
+}
+
 extern "C" void swiIntrWait(u32 clearOldFlags, uint32_t flags) {
   if (clearOldFlags) {
     int oldIme = enterCriticalSection();
     INTR_WAIT_FLAGS &= ~flags;
     leaveCriticalSection(oldIme);
   }
-  // Keep REG_IME=1 and avoid CP15_WaitForInterrupt() so neither DeSmuME JIT=100
-  // nor DraStic's ARM9 JIT (Anbernic RG DS) ever deadlocks on WFI/IME toggling.
+  // Keep REG_IME=1, avoid CP15_WaitForInterrupt(), and pump any pending IRQs/FIFO
+  // so DeSmuME JIT=100, melonDS, real DS, and DraStic (Anbernic RG DS) all work cleanly.
   REG_IME = 1;
   while (true) {
+    pumpPendingIrqs();
     uint32_t pending = INTR_WAIT_FLAGS & flags;
     if (pending) {
       int oldIme = enterCriticalSection();
@@ -31,14 +56,17 @@ extern "C" void swiIntrWait(u32 clearOldFlags, uint32_t flags) {
 
 extern "C" void swiWaitForVBlank(void) {
   REG_IME = 1;
-  // Wait for hardware display scanline counter (REG_VCOUNT) to enter VBlank (192..262).
-  // Cannot deadlock on any emulator (DraStic, DeSmuME JIT=100, melonDS) or real hardware.
+  // Wait for hardware display scanline counter (REG_VCOUNT) to enter VBlank (192..262),
+  // pumping ARM7->ARM9 FIFO (touchscreen, X/Y keys, sound replies) if hardware IRQs didn't fire.
   while (REG_VCOUNT >= 192) {
+    pumpPendingIrqs();
     __asm__ volatile("nop" ::: "memory");
   }
   while (REG_VCOUNT < 192) {
+    pumpPendingIrqs();
     __asm__ volatile("nop" ::: "memory");
   }
+  pumpPendingIrqs();
 }
 #endif
 
@@ -200,6 +228,7 @@ int main(int argc, char** argv) {
 
 #ifdef __BLOCKSDS__
   while (!ctx.quitRequested) {
+    pumpPendingIrqs();
 #else
   while (pmMainLoop() && !ctx.quitRequested) {
 #endif
