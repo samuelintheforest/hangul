@@ -79,7 +79,12 @@ const DECK_SIZE = 20;
                     {{ card.category }} · {{ card.subcategory }}
                   </span>
                   @if (frontSide() === 'kr') {
-                    <app-audio-button [text]="card.baseKorean || card.korean" size="sm" />
+                    <app-audio-button
+                      [text]="card.baseKorean || card.korean"
+                      [sentenceText]="card.exampleKo"
+                      [useAudioMode]="true"
+                      size="sm"
+                    />
                   }
                 </div>
 
@@ -111,7 +116,12 @@ const DECK_SIZE = 20;
                   <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     {{ card.category }}
                   </span>
-                  <app-audio-button [text]="card.exampleKo || card.baseKorean || card.korean" size="sm" />
+                  <app-audio-button
+                    [text]="card.baseKorean || card.korean"
+                    [sentenceText]="card.exampleKo"
+                    [useAudioMode]="true"
+                    size="sm"
+                  />
                 </div>
 
                 <div class="text-center space-y-3 my-auto">
@@ -232,8 +242,7 @@ export class FlashcardsComponent {
       this.gradeCard(true);
     } else if (event.key.toLowerCase() === 'r') {
       event.preventDefault();
-      const text = this.isFlipped() && card.exampleKo ? card.exampleKo : card.baseKorean || card.korean;
-      this.speech.speak(text);
+      this.speakCardAudio(card);
     }
   }
 
@@ -259,7 +268,7 @@ export class FlashcardsComponent {
     this.summaryData.set(null);
 
     if (this.progress.settings().autoPlayAudio && chosen[0] && this.frontSide() === 'kr') {
-      this.speech.speak(chosen[0].baseKorean || chosen[0].korean);
+      this.speakCardAudio(chosen[0]);
     }
   }
 
@@ -268,7 +277,7 @@ export class FlashcardsComponent {
       const next = !f;
       const card = this.currentCard();
       if (next && card && this.progress.settings().autoPlayAudio) {
-        this.speech.speak(card.exampleKo || card.baseKorean || card.korean);
+        this.speakCardAudio(card);
       }
       return next;
     });
@@ -311,7 +320,15 @@ export class FlashcardsComponent {
 
     const nextCard = this.deck()[nextIdx];
     if (this.progress.settings().autoPlayAudio && nextCard && this.frontSide() === 'kr') {
-      this.speech.speak(nextCard.baseKorean || nextCard.korean);
+      this.speakCardAudio(nextCard);
     }
+  }
+
+  private speakCardAudio(card: VocabEntry): void {
+    this.speech.speakByMode(
+      card.baseKorean || card.korean,
+      card.exampleKo,
+      this.progress.settings().audioReadMode
+    );
   }
 }

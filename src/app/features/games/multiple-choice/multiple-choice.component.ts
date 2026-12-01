@@ -82,7 +82,12 @@ const ROUND_SIZE = 15;
                   </button>
                 }
                 @if (q.direction === 'kr-en' || answered()) {
-                  <app-audio-button [text]="q.target.baseKorean || q.target.korean" size="sm" />
+                  <app-audio-button
+                    [text]="q.target.baseKorean || q.target.korean"
+                    [sentenceText]="answered() ? q.target.exampleKo : ''"
+                    [useAudioMode]="answered()"
+                    size="sm"
+                  />
                 }
               </div>
             </div>
@@ -181,7 +186,12 @@ const ROUND_SIZE = 15;
                   </div>
 
                   @if (q.target.exampleKo) {
-                    <app-audio-button [text]="q.target.exampleKo" size="sm" />
+                    <app-audio-button
+                      [text]="q.target.baseKorean || q.target.korean"
+                      [sentenceText]="q.target.exampleKo"
+                      [useAudioMode]="true"
+                      size="sm"
+                    />
                   }
                 </div>
 
@@ -267,8 +277,7 @@ export class MultipleChoiceComponent {
       this.nextQuestion();
     } else if (event.key.toLowerCase() === 'r') {
       event.preventDefault();
-      const text = this.answered() && q.target.exampleKo ? q.target.exampleKo : q.target.baseKorean || q.target.korean;
-      this.speech.speak(text);
+      this.speakQuestionAudio(q, this.answered());
     } else if (event.key.toLowerCase() === 'h' && !this.answered()) {
       event.preventDefault();
       this.showHint.update((v) => !v);
@@ -319,7 +328,7 @@ export class MultipleChoiceComponent {
     this.summaryData.set(null);
 
     if (this.progress.settings().autoPlayAudio && built[0]?.direction === 'kr-en') {
-      this.speech.speak(built[0].target.baseKorean || built[0].target.korean);
+      this.speakQuestionAudio(built[0], false);
     }
   }
 
@@ -346,7 +355,7 @@ export class MultipleChoiceComponent {
     }
 
     if (this.progress.settings().autoPlayAudio) {
-      this.speech.speak(q.target.exampleKo || q.target.baseKorean || q.target.korean);
+      this.speakQuestionAudio(q, true);
     }
   }
 
@@ -370,8 +379,19 @@ export class MultipleChoiceComponent {
 
     const nextQ = this.questions()[nextIdx];
     if (this.progress.settings().autoPlayAudio && nextQ?.direction === 'kr-en') {
-      this.speech.speak(nextQ.target.baseKorean || nextQ.target.korean);
+      this.speakQuestionAudio(nextQ, false);
     }
+  }
+
+  private speakQuestionAudio(q: MatchQuestion, includeSentence: boolean): void {
+    const word = q.target.baseKorean || q.target.korean;
+    if (!includeSentence) {
+      if (q.direction === 'kr-en') {
+        this.speech.speak(word);
+      }
+      return;
+    }
+    this.speech.speakByMode(word, q.target.exampleKo, this.progress.settings().audioReadMode);
   }
 
   optionCardClass(opt: VocabEntry, q: MatchQuestion): string {

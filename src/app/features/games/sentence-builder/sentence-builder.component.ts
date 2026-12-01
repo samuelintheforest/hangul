@@ -47,10 +47,26 @@ const ROUND_SIZE = 10;
           />
         } @else if (currentQuestion(); as q) {
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs text-slate-500 dark:text-slate-400">
-            <span class="inline-flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-              Hover any Korean word chip for instant morpheme &amp; particle help
-            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                (click)="toggleMeaningHelp()"
+                [class]="
+                  progress.settings().sentenceMeaningHelp
+                    ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold transition cursor-pointer'
+                    : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold transition cursor-pointer'
+                "
+              >
+                <span
+                  class="w-2 h-2 rounded-full"
+                  [class]="progress.settings().sentenceMeaningHelp ? 'bg-emerald-500' : 'bg-slate-400'"
+                ></span>
+                Meaning Help: {{ progress.settings().sentenceMeaningHelp ? 'On' : 'Off' }}
+              </button>
+              @if (progress.settings().sentenceMeaningHelp) {
+                <span class="hidden sm:inline">Hover any chip for morpheme help</span>
+              }
+            </div>
             <span>Keys: Enter check/next · H hint · R audio</span>
           </div>
 
@@ -73,7 +89,12 @@ const ROUND_SIZE = 10;
                 </h2>
               </div>
 
-              <app-audio-button [text]="q.entry.exampleKo" size="sm" />
+              <app-audio-button
+                [text]="q.entry.baseKorean || q.entry.korean"
+                [sentenceText]="q.entry.exampleKo"
+                [useAudioMode]="true"
+                size="sm"
+              />
             </div>
 
             <!-- Answer Construction Zone -->
@@ -111,7 +132,11 @@ const ROUND_SIZE = 10;
             <!-- Shuffled Word Bank -->
             <div class="space-y-2">
               <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Word Bank (hover or tap ? for meaning)
+                {{
+                  progress.settings().sentenceMeaningHelp
+                    ? 'Word Bank (hover or tap ? for meaning)'
+                    : 'Word Bank (meaning help off)'
+                }}
               </div>
               <div class="flex flex-wrap gap-2.5 min-h-14">
                 @for (tile of bankTiles(); track tile.uid) {
@@ -126,15 +151,17 @@ const ROUND_SIZE = 10;
                     >
                       {{ tile.text }}
                     </button>
-                    <button
-                      type="button"
-                      (click)="onTapInfo(tile.text, $event)"
-                      class="pr-2.5 pl-1 py-2 text-[11px] font-bold text-slate-400 hover:text-indigo-500 dark:hover:text-indigo-300 cursor-pointer"
-                      title="Inspect word & particle"
-                      aria-label="Inspect Korean word"
-                    >
-                      ?
-                    </button>
+                    @if (progress.settings().sentenceMeaningHelp) {
+                      <button
+                        type="button"
+                        (click)="onTapInfo(tile.text, $event)"
+                        class="pr-2.5 pl-1 py-2 text-[11px] font-bold text-slate-400 hover:text-indigo-500 dark:hover:text-indigo-300 cursor-pointer"
+                        title="Inspect word & particle"
+                        aria-label="Inspect Korean word"
+                      >
+                        ?
+                      </button>
+                    }
                   </div>
                 }
               </div>
@@ -196,7 +223,12 @@ const ROUND_SIZE = 10;
                       Focus word: <span class="hangul font-semibold">{{ q.entry.korean }}</span> — {{ q.entry.english }}
                     </p>
                   </div>
-                  <app-audio-button [text]="q.entry.exampleKo" size="sm" />
+                  <app-audio-button
+                [text]="q.entry.baseKorean || q.entry.korean"
+                [sentenceText]="q.entry.exampleKo"
+                [useAudioMode]="true"
+                size="sm"
+              />
                 </div>
 
                 <div class="mt-4 flex justify-end">
@@ -277,7 +309,11 @@ export class SentenceBuilderComponent {
       }
     } else if (event.key.toLowerCase() === 'r') {
       event.preventDefault();
-      this.speech.speak(q.entry.exampleKo);
+      this.speech.speakByMode(
+        q.entry.baseKorean || q.entry.korean,
+        q.entry.exampleKo,
+        this.progress.settings().audioReadMode
+      );
     } else if (event.key.toLowerCase() === 'h' && !this.checked()) {
       event.preventDefault();
       this.placeHintTile();
@@ -413,7 +449,11 @@ export class SentenceBuilderComponent {
     }
 
     if (this.progress.settings().autoPlayAudio) {
-      this.speech.speak(q.entry.exampleKo);
+      this.speech.speakByMode(
+        q.entry.baseKorean || q.entry.korean,
+        q.entry.exampleKo,
+        this.progress.settings().audioReadMode
+      );
     }
   }
 
@@ -435,7 +475,15 @@ export class SentenceBuilderComponent {
     this.loadQuestionTiles(this.questions()[nextIdx]);
   }
 
+  toggleMeaningHelp(): void {
+    this.progress.toggleSentenceMeaningHelp();
+    if (!this.progress.settings().sentenceMeaningHelp) {
+      this.clearTooltip();
+    }
+  }
+
   onHoverTile(token: string, event: MouseEvent): void {
+    if (!this.progress.settings().sentenceMeaningHelp) return;
     const target = event.currentTarget as HTMLElement | null;
     if (!target) return;
     const rect = target.getBoundingClientRect();
@@ -444,6 +492,7 @@ export class SentenceBuilderComponent {
 
   onTapInfo(token: string, event: MouseEvent): void {
     event.stopPropagation();
+    if (!this.progress.settings().sentenceMeaningHelp) return;
     const target = (event.currentTarget as HTMLElement | null)?.parentElement;
     if (!target) return;
     const rect = target.getBoundingClientRect();

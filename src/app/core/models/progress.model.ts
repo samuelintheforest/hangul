@@ -14,14 +14,21 @@ export type FilterScope = 'all' | 'category' | 'unmastered' | 'missed';
 
 export interface SessionFilter {
   scope: FilterScope;
-  category?: string;
-  subcategory?: string;
+  categories: string[];
+  subcategories: string[];
+  unmasteredOnly?: boolean;
 }
+
+export type AudioReadMode = 'word' | 'sentence' | 'both';
+export type TextSizeOption = 'sm' | 'md' | 'lg' | 'xl';
 
 export interface AppSettings {
   theme: 'dark' | 'light';
   showRomanization: boolean;
   autoPlayAudio: boolean;
+  audioReadMode: AudioReadMode;
+  sentenceMeaningHelp: boolean;
+  textSize: TextSizeOption;
 }
 
 export interface CategoryMasteryStats {

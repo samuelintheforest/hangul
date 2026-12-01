@@ -120,7 +120,12 @@ const ROUND_SIZE = 15;
                     Rule Hint (H)
                   </button>
                 }
-                <app-audio-button [text]="q.promptForm" size="sm" />
+                <app-audio-button
+                  [text]="q.promptForm"
+                  [sentenceText]="q.entry.exampleKo"
+                  [useAudioMode]="answered()"
+                  size="sm"
+                />
               </div>
             </div>
 
@@ -239,7 +244,12 @@ const ROUND_SIZE = 15;
                       {{ q.analysis.dictionaryForm }} → {{ q.analysis.presentPolite }} (present) → {{ q.analysis.pastPolite }} (past)
                     </div>
                   </div>
-                  <app-audio-button [text]="q.expectedAnswer" size="sm" />
+                  <app-audio-button
+                    [text]="q.expectedAnswer"
+                    [sentenceText]="q.entry.exampleKo"
+                    [useAudioMode]="true"
+                    size="sm"
+                  />
                 </div>
 
                 <div class="flex justify-end">
@@ -336,7 +346,15 @@ export class ConjugationForgeComponent {
       this.nextQuestion();
     } else if (!isInputFocused && event.key.toLowerCase() === 'r') {
       event.preventDefault();
-      this.speech.speak(this.answered() ? q.expectedAnswer : q.promptForm);
+      if (this.answered()) {
+        this.speech.speakByMode(
+          q.expectedAnswer,
+          q.entry.exampleKo,
+          this.progress.settings().audioReadMode
+        );
+      } else {
+        this.speech.speak(q.promptForm);
+      }
     } else if (!isInputFocused && event.key.toLowerCase() === 'h' && !this.answered()) {
       event.preventDefault();
       this.showHint.update((v) => !v);
@@ -518,7 +536,11 @@ export class ConjugationForgeComponent {
     }
 
     if (this.progress.settings().autoPlayAudio) {
-      this.speech.speak(q.expectedAnswer);
+      this.speech.speakByMode(
+        q.expectedAnswer,
+        q.entry.exampleKo,
+        this.progress.settings().audioReadMode
+      );
     }
   }
 }

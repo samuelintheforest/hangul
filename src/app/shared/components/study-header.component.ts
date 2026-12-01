@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AudioReadMode, TextSizeOption } from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
 
 @Component({
@@ -16,11 +17,11 @@ import { ProgressService } from '../../core/services/progress.service';
         ></div>
       </div>
 
-      <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+      <div class="max-w-4xl mx-auto px-4 py-2 min-h-14 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-3 min-w-0">
           <a
             routerLink="/"
-            class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 transition"
+            class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 transition shrink-0"
             title="Back to Dashboard"
             aria-label="Back to Dashboard"
           >
@@ -38,13 +39,53 @@ import { ProgressService } from '../../core/services/progress.service';
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <!-- Session Score & Streak Pill -->
-          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+          <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
             <span class="text-emerald-600 dark:text-emerald-400">{{ score() }} correct</span>
             @if (streak() > 0) {
               <span class="text-slate-300 dark:text-slate-600">•</span>
               <span class="text-amber-600 dark:text-amber-400">{{ streak() }} streak</span>
+            }
+          </div>
+
+          <!-- Audio Read Mode (Word / Sentence / Both) -->
+          <div
+            class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+            title="Choose what Korean audio reads aloud"
+          >
+            @for (mode of audioModes; track mode.value) {
+              <button
+                type="button"
+                (click)="progress.setAudioReadMode(mode.value)"
+                [class]="
+                  progress.settings().audioReadMode === mode.value
+                    ? 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white transition cursor-pointer'
+                    : 'px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                "
+              >
+                {{ mode.label }}
+              </button>
+            }
+          </div>
+
+          <!-- Text Size Control -->
+          <div
+            class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+            title="Page text size"
+          >
+            @for (sz of textSizes; track sz.value) {
+              <button
+                type="button"
+                (click)="progress.setTextSize(sz.value)"
+                [class]="
+                  progress.settings().textSize === sz.value
+                    ? 'px-1.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 transition cursor-pointer'
+                    : 'px-1.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                "
+              >
+                {{ sz.label }}
+              </button>
             }
           </div>
 
@@ -77,7 +118,7 @@ import { ProgressService } from '../../core/services/progress.service';
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
             </svg>
-            <span class="hidden md:inline">Auto</span>
+            <span class="hidden sm:inline">Auto</span>
           </button>
 
           <!-- Theme Toggle -->
@@ -114,6 +155,19 @@ export class StudyHeaderComponent {
   readonly streak = input<number>(0);
 
   readonly exitClicked = output<void>();
+
+  protected readonly audioModes: { value: AudioReadMode; label: string }[] = [
+    { value: 'word', label: 'Word' },
+    { value: 'sentence', label: 'Sent' },
+    { value: 'both', label: 'Both' },
+  ];
+
+  protected readonly textSizes: { value: TextSizeOption; label: string }[] = [
+    { value: 'sm', label: 'S' },
+    { value: 'md', label: 'M' },
+    { value: 'lg', label: 'L' },
+    { value: 'xl', label: 'XL' },
+  ];
 
   protected readonly currentDisplay = computed(() =>
     this.total() === 0 ? 0 : Math.min(this.currentIndex() + 1, this.total())

@@ -152,7 +152,12 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                   </button>
                 }
                 @if (answered()) {
-                  <app-audio-button [text]="q.speakText" size="sm" />
+                  <app-audio-button
+                    [text]="q.linkedKoreanKey || q.correctAnswer"
+                    [sentenceText]="q.speakText"
+                    [useAudioMode]="true"
+                    size="sm"
+                  />
                 }
               </div>
             </div>
@@ -273,7 +278,12 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
                       {{ q.ruleNote }}
                     </p>
                   </div>
-                  <app-audio-button [text]="q.speakText" size="sm" />
+                  <app-audio-button
+                    [text]="q.linkedKoreanKey || q.correctAnswer"
+                    [sentenceText]="q.speakText"
+                    [useAudioMode]="true"
+                    size="sm"
+                  />
                 </div>
 
                 <div class="flex justify-end pt-2">
@@ -360,7 +370,11 @@ export class NumbersCountersComponent {
       }
     } else if (event.key.toLowerCase() === 'r' && this.answered()) {
       event.preventDefault();
-      this.speech.speak(q.speakText);
+      this.speech.speakByMode(
+        q.linkedKoreanKey || q.correctAnswer,
+        q.speakText,
+        this.progress.settings().audioReadMode
+      );
     }
   }
 
@@ -562,7 +576,11 @@ export class NumbersCountersComponent {
     }
 
     if (this.progress.settings().autoPlayAudio) {
-      this.speech.speak(q.speakText);
+      this.speech.speakByMode(
+        q.linkedKoreanKey || q.correctAnswer,
+        q.speakText,
+        this.progress.settings().audioReadMode
+      );
     }
   }
 }

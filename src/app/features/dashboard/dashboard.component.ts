@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { FilterScope } from '../../core/models/progress.model';
+import { AudioReadMode, FilterScope, TextSizeOption } from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
 import { VocabDataService } from '../../core/services/vocab-data.service';
 import { ProgressRingComponent } from '../../shared/components/progress-ring.component';
@@ -13,7 +13,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
     <div class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
       <!-- Top Bar -->
       <header class="sticky top-0 z-20 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200/80 dark:border-slate-800">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold hangul text-lg shadow-sm">
               한
@@ -26,7 +26,47 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Text Size Selector -->
+            <div
+              class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+              title="Set page text size"
+            >
+              @for (sz of textSizes; track sz.value) {
+                <button
+                  type="button"
+                  (click)="progress.setTextSize(sz.value)"
+                  [class]="
+                    progress.settings().textSize === sz.value
+                      ? 'px-2 py-1 rounded-lg text-xs font-bold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 transition cursor-pointer'
+                      : 'px-2 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                  "
+                >
+                  {{ sz.short }}
+                </button>
+              }
+            </div>
+
+            <!-- Audio Read Mode Selector -->
+            <div
+              class="hidden md:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5"
+              title="Choose what Korean audio speaks"
+            >
+              @for (mode of audioModes; track mode.value) {
+                <button
+                  type="button"
+                  (click)="progress.setAudioReadMode(mode.value)"
+                  [class]="
+                    progress.settings().audioReadMode === mode.value
+                      ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition cursor-pointer'
+                      : 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition cursor-pointer'
+                  "
+                >
+                  {{ mode.short }}
+                </button>
+              }
+            </div>
+
             <!-- Romanization Toggle -->
             <button
               type="button"
@@ -84,7 +124,7 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               type="button"
               (click)="showSettings.set(true)"
               class="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer"
-              title="CSV Deck & Progress Settings"
+              title="Audio, Text Size, Meaning Help & CSV Settings"
               aria-label="Settings"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
@@ -172,8 +212,8 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
             </div>
           </section>
 
-          <!-- Deck Filter Bar -->
-          <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-5 shadow-sm">
+          <!-- Multi-Deck Study Filter Bar -->
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/90 p-4 sm:p-5 shadow-sm space-y-4">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1">
@@ -206,36 +246,78 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               </div>
             </div>
 
-            @if (progress.activeFilter().scope === 'category') {
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-700/70">
-                <div>
-                  <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Category</label>
-                  <select
-                    [value]="progress.activeFilter().category ?? ''"
-                    (change)="onCategoryChange($event)"
-                    class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">All Categories</option>
-                    @for (cat of vocabData.categories(); track cat.name) {
-                      <option [value]="cat.name">{{ cat.name }} ({{ cat.count }})</option>
+            @if (progress.activeFilter().scope === 'category' || progress.activeFilter().scope === 'unmastered') {
+              <div class="pt-4 border-t border-slate-100 dark:border-slate-700/70 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Select one or more decks to combine (leave all unselected for all categories):
+                  </span>
+                  <div class="flex items-center gap-3">
+                    @if (progress.activeFilter().scope === 'category') {
+                      <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          [checked]="!!progress.activeFilter().unmasteredOnly"
+                          (change)="toggleUnmasteredOnly()"
+                          class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        Unmastered only
+                      </label>
                     }
-                  </select>
+                    @if (progress.activeFilter().categories.length > 0) {
+                      <button
+                        type="button"
+                        (click)="clearCategorySelection()"
+                        class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Clear selection
+                      </button>
+                    }
+                  </div>
                 </div>
 
-                <div>
-                  <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Subcategory</label>
-                  <select
-                    [value]="progress.activeFilter().subcategory ?? ''"
-                    (change)="onSubcategoryChange($event)"
-                    [disabled]="!progress.activeFilter().category"
-                    class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
-                  >
-                    <option value="">All Subcategories</option>
-                    @for (sub of availableSubcategories(); track sub) {
-                      <option [value]="sub">{{ sub }}</option>
-                    }
-                  </select>
+                <!-- Multi-Select Category Chips -->
+                <div class="flex flex-wrap gap-2">
+                  @for (cat of vocabData.categories(); track cat.name) {
+                    <button
+                      type="button"
+                      (click)="toggleCategory(cat.name)"
+                      [class]="
+                        isCategorySelected(cat.name)
+                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 transition cursor-pointer'
+                          : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition cursor-pointer'
+                      "
+                    >
+                      <span>{{ isCategorySelected(cat.name) ? '✓' : '+' }}</span>
+                      <span>{{ cat.name }}</span>
+                      <span class="text-[11px] opacity-70">({{ cat.count }})</span>
+                    </button>
+                  }
                 </div>
+
+                <!-- Optional Subcategory Chips when categories are selected -->
+                @if (availableSubcategories().length > 0) {
+                  <div class="pt-2 space-y-1.5">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      Filter by Subcategory (optional)
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      @for (sub of availableSubcategories(); track sub) {
+                        <button
+                          type="button"
+                          (click)="toggleSubcategory(sub)"
+                          [class]="
+                            isSubcategorySelected(sub)
+                              ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-emerald-500 bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-200 transition cursor-pointer'
+                              : 'px-2.5 py-1 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 hover:border-emerald-400 transition cursor-pointer'
+                          "
+                        >
+                          {{ sub }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
               </div>
             }
           </section>
@@ -294,14 +376,14 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
                       </svg>
                     </span>
                     <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                      Hover Help
+                      Hover Help Toggle
                     </span>
                   </div>
                   <h3 class="text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
                     Sentence Organizer
                   </h3>
                   <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Arrange Korean word tiles from English prompts. Hover any chip to decode roots &amp; particles.
+                    Arrange Korean word tiles from English prompts, with toggleable morpheme &amp; particle hover help.
                   </p>
                 </div>
                 <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
@@ -400,18 +482,18 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
         }
       </main>
 
-      <!-- Settings / CSV Import Modal -->
+      <!-- Settings / Preferences & CSV Import Modal -->
       @if (showSettings()) {
         <div
           class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
           (click)="showSettings.set(false)"
         >
           <div
-            class="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-2xl space-y-5 animate-pop"
+            class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-2xl space-y-5 animate-pop"
             (click)="$event.stopPropagation()"
           >
             <div class="flex items-center justify-between">
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Deck &amp; Progress Settings</h3>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Study Settings &amp; CSV Deck</h3>
               <button
                 type="button"
                 (click)="showSettings.set(false)"
@@ -421,6 +503,72 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               </button>
             </div>
 
+            <!-- Audio Read Mode -->
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Korean Audio Reads (All Modes)
+              </label>
+              <div class="grid grid-cols-3 gap-2">
+                @for (mode of audioModes; track mode.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setAudioReadMode(mode.value)"
+                    [class]="
+                      progress.settings().audioReadMode === mode.value
+                        ? 'py-2 px-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white cursor-pointer'
+                        : 'py-2 px-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-400 cursor-pointer'
+                    "
+                  >
+                    {{ mode.label }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Page Text Size -->
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Page Text Size
+              </label>
+              <div class="grid grid-cols-4 gap-2">
+                @for (sz of textSizes; track sz.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setTextSize(sz.value)"
+                    [class]="
+                      progress.settings().textSize === sz.value
+                        ? 'py-2 px-2 rounded-xl text-xs font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 cursor-pointer'
+                        : 'py-2 px-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-400 cursor-pointer'
+                    "
+                  >
+                    {{ sz.label }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Sentence Meaning Help Toggle -->
+            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+              <div>
+                <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">Sentence Meaning Help</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">
+                  Show hover/tap word &amp; particle tooltips in Sentence Organizer
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="progress.toggleSentenceMeaningHelp()"
+                [class]="
+                  progress.settings().sentenceMeaningHelp
+                    ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white cursor-pointer shrink-0'
+                    : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer shrink-0'
+                "
+              >
+                {{ progress.settings().sentenceMeaningHelp ? 'On' : 'Off' }}
+              </button>
+            </div>
+
+            <!-- Deck Info -->
             <div class="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 space-y-2 text-sm">
               <div class="flex justify-between">
                 <span class="text-slate-500 dark:text-slate-400">Active Deck</span>
@@ -508,9 +656,22 @@ export class DashboardComponent {
 
   protected readonly scopeOptions: { value: FilterScope; label: string }[] = [
     { value: 'all', label: 'All (374)' },
-    { value: 'category', label: 'By Category' },
+    { value: 'category', label: 'Multi-Deck Categories' },
     { value: 'unmastered', label: 'Unmastered Only' },
     { value: 'missed', label: 'Missed Recently' },
+  ];
+
+  protected readonly audioModes: { value: AudioReadMode; label: string; short: string }[] = [
+    { value: 'word', label: 'Word Only', short: 'Word' },
+    { value: 'sentence', label: 'Sentence Only', short: 'Sentence' },
+    { value: 'both', label: 'Word + Sentence', short: 'Both' },
+  ];
+
+  protected readonly textSizes: { value: TextSizeOption; label: string; short: string }[] = [
+    { value: 'sm', label: 'Small', short: 'A-' },
+    { value: 'md', label: 'Normal', short: 'A' },
+    { value: 'lg', label: 'Large', short: 'A+' },
+    { value: 'xl', label: 'XL', short: 'A++' },
   ];
 
   protected readonly secondaryStats = computed(() => [
@@ -520,9 +681,16 @@ export class DashboardComponent {
   ]);
 
   protected readonly availableSubcategories = computed(() => {
-    const cat = this.progress.activeFilter().category;
-    if (!cat) return [];
-    return this.vocabData.subcategoriesByCategory().get(cat) ?? [];
+    const selectedCats = this.progress.activeFilter().categories;
+    if (selectedCats.length === 0) return [];
+    const map = this.vocabData.subcategoriesByCategory();
+    const subs: string[] = [];
+    for (const cat of selectedCats) {
+      for (const sub of map.get(cat) ?? []) {
+        if (!subs.includes(sub)) subs.push(sub);
+      }
+    }
+    return subs;
   });
 
   protected readonly filteredCount = computed(
@@ -531,34 +699,69 @@ export class DashboardComponent {
 
   setScope(scope: FilterScope): void {
     const prev = this.progress.activeFilter();
+    const keepCats = scope === 'category' || scope === 'unmastered';
     this.progress.setFilter({
       scope,
-      category: scope === 'category' ? prev.category : undefined,
-      subcategory: scope === 'category' ? prev.subcategory : undefined,
+      categories: keepCats ? prev.categories : [],
+      subcategories: keepCats ? prev.subcategories : [],
+      unmasteredOnly: scope === 'category' ? prev.unmasteredOnly : false,
     });
   }
 
-  onCategoryChange(event: Event): void {
-    const category = (event.target as HTMLSelectElement).value || undefined;
-    this.progress.setFilter({
-      scope: 'category',
-      category,
-      subcategory: undefined,
-    });
+  isCategorySelected(cat: string): boolean {
+    return this.progress.activeFilter().categories.includes(cat);
   }
 
-  onSubcategoryChange(event: Event): void {
-    const subcategory = (event.target as HTMLSelectElement).value || undefined;
+  isSubcategorySelected(sub: string): boolean {
+    return this.progress.activeFilter().subcategories.includes(sub);
+  }
+
+  toggleCategory(cat: string): void {
     const prev = this.progress.activeFilter();
+    const exists = prev.categories.includes(cat);
+    const categories = exists ? prev.categories.filter((c) => c !== cat) : [...prev.categories, cat];
+
+    // Prune subcategories that belong to deselected categories
+    const map = this.vocabData.subcategoriesByCategory();
+    const validSubs = new Set<string>();
+    for (const c of categories) {
+      for (const s of map.get(c) ?? []) validSubs.add(s);
+    }
+    const subcategories = prev.subcategories.filter((s) => validSubs.has(s));
+
     this.progress.setFilter({
-      scope: 'category',
-      category: prev.category,
-      subcategory,
+      ...prev,
+      categories,
+      subcategories,
     });
+  }
+
+  toggleSubcategory(sub: string): void {
+    const prev = this.progress.activeFilter();
+    const exists = prev.subcategories.includes(sub);
+    const subcategories = exists
+      ? prev.subcategories.filter((s) => s !== sub)
+      : [...prev.subcategories, sub];
+    this.progress.setFilter({ ...prev, subcategories });
+  }
+
+  toggleUnmasteredOnly(): void {
+    const prev = this.progress.activeFilter();
+    this.progress.setFilter({ ...prev, unmasteredOnly: !prev.unmasteredOnly });
+  }
+
+  clearCategorySelection(): void {
+    const prev = this.progress.activeFilter();
+    this.progress.setFilter({ ...prev, categories: [], subcategories: [] });
   }
 
   reviewUnmasteredVerbs(targetRoute: string): void {
-    this.progress.setFilter({ scope: 'unmastered', category: 'Verb' });
+    this.progress.setFilter({
+      scope: 'unmastered',
+      categories: ['Verb'],
+      subcategories: [],
+      unmasteredOnly: true,
+    });
     void this.router.navigateByUrl(targetRoute);
   }
 
