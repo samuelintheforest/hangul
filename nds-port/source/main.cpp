@@ -6,6 +6,34 @@
 #include <ctime>
 #include <memory>
 
+#ifdef __BLOCKSDS__
+extern "C" void swiIntrWait(u32 clearOldFlags, uint32_t flags) {
+  if (clearOldFlags) {
+    int oldIme = enterCriticalSection();
+    INTR_WAIT_FLAGS &= ~flags;
+    leaveCriticalSection(oldIme);
+  }
+  // Keep REG_IME=1 across CP15_WaitForInterrupt() so aggressive dynamic recompilers
+  // (DeSmuME JIT block size >= 12, DraStic) always service pending IRQs (VBlank,
+  // FIFO sound replies, cothread_yield_irq) without deadlocking!
+  REG_IME = 1;
+  while (true) {
+    uint32_t pending = INTR_WAIT_FLAGS & flags;
+    if (pending) {
+      int oldIme = enterCriticalSection();
+      INTR_WAIT_FLAGS &= ~pending;
+      leaveCriticalSection(oldIme);
+      return;
+    }
+    CP15_WaitForInterrupt();
+  }
+}
+
+extern "C" void swiWaitForVBlank(void) {
+  swiIntrWait(1, IRQ_VBLANK);
+}
+#endif
+
 namespace {
 
 std::unique_ptr<hangu::Scene> makeScene(hangu::SceneId id) {
@@ -20,23 +48,6 @@ std::unique_ptr<hangu::Scene> makeScene(hangu::SceneId id) {
     case hangu::SceneId::Grammar: return hangu::createGrammarScene();
     case hangu::SceneId::Dashboard:
     default: return hangu::createDashboardScene();
-  }
-}
-
-volatile uint32_t gVBlankTicks = 0;
-
-void onVBlankIrq() {
-  gVBlankTicks = gVBlankTicks + 1;
-}
-
-void waitForVBlankCompatible() {
-  // Using a dedicated VBlank IRQ counter + BIOS swiHalt() keeps REG_IME enabled
-  // across the wait, avoiding DeSmuME JIT's well-known bug with BlocksDS's ITCM
-  // swiIntrWait() toggling REG_IME off inside the same JIT block (block size >= 12),
-  // while still halting the ARM9 cleanly for low power on real DS/DSi/3DS hardware.
-  uint32_t prev = gVBlankTicks;
-  while (gVBlankTicks == prev) {
-    CP15_WaitForInterrupt();
   }
 }
 
@@ -75,9 +86,6 @@ int main(int argc, char** argv) {
   bgSetPriority(bgMain, 0);
   bgSetPriority(0, 1); // Hardware 3D on BG0 sits behind transparent BG3 regions!
   bgUpdate();
-
-  irqSet(IRQ_VBLANK, onVBlankIrq);
-  irqEnable(IRQ_VBLANK);
 
   initHardware3D();
   soundEnable();
@@ -154,7 +162,7 @@ int main(int argc, char** argv) {
       glFlush(0);
     }
 
-    waitForVBlankCompatible();
+    swiWaitForVBlank();
     topCanvas.blitToVram(bgGetGfxPtr(bgMain));
     botCanvas.blitToVram(bgGetGfxPtr(bgSub));
   }
