@@ -23,6 +23,23 @@ std::unique_ptr<hangu::Scene> makeScene(hangu::SceneId id) {
   }
 }
 
+volatile uint32_t gVBlankTicks = 0;
+
+void onVBlankIrq() {
+  gVBlankTicks = gVBlankTicks + 1;
+}
+
+void waitForVBlankCompatible() {
+  // Using a dedicated VBlank IRQ counter + BIOS swiHalt() keeps REG_IME enabled
+  // across the wait, avoiding DeSmuME JIT's well-known bug with BlocksDS's ITCM
+  // swiIntrWait() toggling REG_IME off inside the same JIT block (block size >= 12),
+  // while still halting the ARM9 cleanly for low power on real DS/DSi/3DS hardware.
+  uint32_t prev = gVBlankTicks;
+  while (gVBlankTicks == prev) {
+    CP15_WaitForInterrupt();
+  }
+}
+
 void initHardware3D() {
   glInit();
   glEnable(GL_ANTIALIAS);
@@ -58,6 +75,9 @@ int main(int argc, char** argv) {
   bgSetPriority(bgMain, 0);
   bgSetPriority(0, 1); // Hardware 3D on BG0 sits behind transparent BG3 regions!
   bgUpdate();
+
+  irqSet(IRQ_VBLANK, onVBlankIrq);
+  irqEnable(IRQ_VBLANK);
 
   initHardware3D();
   soundEnable();
@@ -134,7 +154,7 @@ int main(int argc, char** argv) {
       glFlush(0);
     }
 
-    swiWaitForVBlank();
+    waitForVBlankCompatible();
     topCanvas.blitToVram(bgGetGfxPtr(bgMain));
     botCanvas.blitToVram(bgGetGfxPtr(bgSub));
   }
