@@ -118,7 +118,9 @@ export class SpeechService {
       }
     };
     utterance.onerror = () => {
-      this.isSpeaking.set(false);
+      if (token === this.sequenceToken) {
+        this.isSpeaking.set(false);
+      }
     };
 
     window.speechSynthesis.speak(utterance);

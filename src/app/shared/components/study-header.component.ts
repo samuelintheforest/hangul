@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AudioReadMode, TextSizeOption } from '../../core/models/progress.model';
+import { AudioReadMode, TextSizeOption, VerbDisplayForm } from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
 
 @Component({
@@ -208,6 +208,25 @@ import { ProgressService } from '../../core/services/progress.service';
                 }
               </div>
             </div>
+
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-mono uppercase text-stone-500">Verb/Adj:</span>
+              <div class="inline-flex rounded-sm border border-[#d6d0c4] dark:border-[#343b46] p-0.5">
+                @for (vf of verbForms; track vf.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setVerbDisplayForm(vf.value)"
+                    [class]="
+                      progress.settings().verbDisplayForm === vf.value
+                        ? 'px-2 py-1 rounded-xs text-[11px] font-semibold bg-teal-700 dark:bg-teal-600 text-white cursor-pointer'
+                        : 'px-2 py-1 rounded-xs text-[11px] font-medium text-stone-500 dark:text-stone-400 cursor-pointer'
+                    "
+                  >
+                    {{ vf.label }}
+                  </button>
+                }
+              </div>
+            </div>
           </div>
         </div>
       }
@@ -237,6 +256,12 @@ export class StudyHeaderComponent {
     { value: 'md', label: 'M' },
     { value: 'lg', label: 'L' },
     { value: 'xl', label: 'XL' },
+  ];
+
+  protected readonly verbForms: { value: VerbDisplayForm; label: string }[] = [
+    { value: 'basic', label: 'Basic' },
+    { value: 'present', label: 'Pres' },
+    { value: 'past', label: 'Past' },
   ];
 
   protected readonly currentDisplay = computed(() =>

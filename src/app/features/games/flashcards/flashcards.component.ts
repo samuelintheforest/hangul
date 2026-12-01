@@ -116,7 +116,7 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                     </div>
                     @if (!writePractice() && frontSide() === 'kr') {
                       <app-audio-button
-                        [text]="card.baseKorean || card.korean"
+                        [text]="progress.preferredSpeechText(card)"
                         [sentenceText]="card.exampleKo"
                         [useAudioMode]="true"
                         size="sm"
@@ -127,7 +127,7 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                   <div class="text-center space-y-3 my-auto">
                     @if (!writePractice() && frontSide() === 'kr') {
                       <div class="hangul text-3xl sm:text-5xl font-bold text-stone-900 dark:text-stone-100">
-                        {{ card.korean }}
+                        {{ progress.preferredKorean(card) }}
                       </div>
                       @if (progress.settings().showRomanization && card.romanization) {
                         <div class="text-sm font-mono text-stone-500 dark:text-stone-400">
@@ -144,7 +144,7 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                       <div class="text-left pt-2" (click)="$event.stopPropagation()">
                         <app-hangul-write-input
                           #writeInput
-                          [expected]="card.baseKorean || card.korean"
+                          [expected]="progress.preferredSpeechText(card)"
                           [acceptedVariants]="acceptedWriteVariants(card)"
                           placeholder="Write Korean word to check & flip..."
                           [answered]="writeChecked()"
@@ -183,7 +183,7 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                       }
                     </div>
                     <app-audio-button
-                      [text]="card.baseKorean || card.korean"
+                      [text]="progress.preferredSpeechText(card)"
                       [sentenceText]="card.exampleKo"
                       [useAudioMode]="true"
                       size="sm"
@@ -197,7 +197,7 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
                       </div>
                     } @else {
                       <div class="hangul text-3xl sm:text-4xl font-bold text-stone-900 dark:text-stone-100">
-                        {{ card.korean }}
+                        {{ progress.preferredKorean(card) }}
                       </div>
                       @if (progress.settings().showRomanization && card.romanization) {
                         <div class="text-xs font-mono text-stone-500">[{{ card.romanization }}]</div>
@@ -206,6 +206,9 @@ import { StudyHeaderComponent } from '../../../shared/components/study-header.co
 
                     @if (card.presentPolite && card.pastPolite) {
                       <div class="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-xs">
+                        <span class="text-stone-500 dark:text-stone-400">Basic:</span>
+                        <span class="hangul font-bold text-stone-800 dark:text-stone-200">{{ card.korean }}</span>
+                        <span class="text-stone-300 dark:text-stone-600">|</span>
                         <span class="text-stone-500 dark:text-stone-400">Present:</span>
                         <span class="hangul font-bold text-teal-800 dark:text-teal-300">{{ card.presentPolite }}</span>
                         <span class="text-stone-300 dark:text-stone-600">|</span>
@@ -305,6 +308,7 @@ export class FlashcardsComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.clearTimers();
+    this.speech.stop();
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -338,15 +342,16 @@ export class FlashcardsComponent implements OnDestroy {
   }
 
   setWritePractice(enabled: boolean): void {
+    if (enabled === this.writePractice()) return;
     this.writePractice.set(enabled);
     this.writeChecked.set(false);
     this.writeCorrect.set(null);
     this.isFlipped.set(false);
-    this.writeInput()?.reset();
+    this.writeInput()?.reset(enabled);
   }
 
   acceptedWriteVariants(card: VocabEntry): string[] {
-    return [card.korean, card.presentPolite, card.pastPolite].filter(Boolean);
+    return [card.korean, card.baseKorean, card.presentPolite, card.pastPolite].filter(Boolean);
   }
 
   onCardClick(): void {
@@ -527,7 +532,7 @@ export class FlashcardsComponent implements OnDestroy {
 
   private speakCardAudio(card: VocabEntry): void {
     this.speech.speakByMode(
-      card.baseKorean || card.korean,
+      this.progress.preferredSpeechText(card),
       card.exampleKo,
       this.progress.settings().audioReadMode
     );

@@ -3,6 +3,8 @@ import { VocabEntry } from '../models/vocab.model';
 import {
   computeMasteryStatus,
   filterVocabEntries,
+  getPreferredKoreanText,
+  getPreferredSpeechText,
   getStatusLabel,
   selectSessionCards,
 } from './progress.service';
@@ -115,5 +117,26 @@ describe('ProgressService mastery, Still Learning state, count/randomness & audi
       '점심에 비빔밥을 먹어요.',
     ]);
     expect(resolveTextsForAudioMode('하나(한)', '', 'sentence')).toEqual(['하나']);
+  });
+
+  it('selects basic, present, or past Korean display/speech forms for verbs and adjectives', () => {
+    const verb: VocabEntry = {
+      ...makeEntry('v_eat', 'Verb', 'Action'),
+      korean: '먹다',
+      baseKorean: '먹다',
+      presentPolite: '먹어요',
+      pastPolite: '먹었어요',
+    };
+    const noun = makeEntry('n_book', 'Noun', 'Study');
+
+    expect(getPreferredKoreanText(verb, 'basic')).toBe('먹다');
+    expect(getPreferredKoreanText(verb, 'present')).toBe('먹어요');
+    expect(getPreferredKoreanText(verb, 'past')).toBe('먹었어요');
+    expect(getPreferredSpeechText(verb, 'present')).toBe('먹어요');
+    expect(getPreferredSpeechText(verb, 'past')).toBe('먹었어요');
+
+    // Nouns without conjugation gracefully fall back to base form
+    expect(getPreferredKoreanText(noun, 'present')).toBe('n_book');
+    expect(getPreferredKoreanText(noun, 'past')).toBe('n_book');
   });
 });

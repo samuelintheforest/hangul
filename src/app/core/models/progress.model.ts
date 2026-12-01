@@ -24,6 +24,7 @@ export interface SessionFilter {
 export type AudioReadMode = 'word' | 'sentence' | 'both';
 export type TextSizeOption = 'sm' | 'md' | 'lg' | 'xl';
 export type RandomnessMode = 'adaptive' | 'balanced' | 'pure';
+export type VerbDisplayForm = 'basic' | 'present' | 'past';
 
 export interface AppSettings {
   theme: 'dark' | 'light';
@@ -34,6 +35,7 @@ export interface AppSettings {
   textSize: TextSizeOption;
   sessionCardCount: number;
   randomnessMode: RandomnessMode;
+  verbDisplayForm: VerbDisplayForm;
 }
 
 export interface CategoryMasteryStats {

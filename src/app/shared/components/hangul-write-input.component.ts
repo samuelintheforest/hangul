@@ -155,8 +155,15 @@ export class HangulWriteInputComponent {
 
   revealNextChar(): void {
     if (this.answered()) return;
-    const exp = this.cleanExpected();
-    const current = this.value();
+    const current = this.value().trimStart();
+    const primary = this.cleanExpected();
+    const candidates = [primary, ...this.acceptedVariants().map((v) => normalizeKoreanAnswer(v))].filter(
+      Boolean
+    );
+    const matchingVariant =
+      current.length > 0 ? candidates.find((c) => c.startsWith(current)) : undefined;
+    const exp = matchingVariant ?? primary;
+
     let prefixLen = 0;
     while (prefixLen < current.length && prefixLen < exp.length && current[prefixLen] === exp[prefixLen]) {
       prefixLen++;
@@ -164,6 +171,7 @@ export class HangulWriteInputComponent {
     if (prefixLen < exp.length) {
       this.value.set(exp.slice(0, prefixLen + 1));
     }
+    this.focus();
   }
 
   onSubmit(event: Event): void {

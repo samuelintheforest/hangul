@@ -6,6 +6,7 @@ import {
   RandomnessMode,
   StatusSubFilter,
   TextSizeOption,
+  VerbDisplayForm,
 } from '../../core/models/progress.model';
 import { ProgressService } from '../../core/services/progress.service';
 import { PwaInstallService } from '../../core/services/pwa-install.service';
@@ -772,6 +773,31 @@ import { ProgressRingComponent } from '../../shared/components/progress-ring.com
               </div>
             </div>
 
+            <!-- Verb & Adjective Display Form -->
+            <div class="space-y-2">
+              <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                Verb &amp; Adjective Form
+              </label>
+              <div class="grid grid-cols-3 gap-1.5">
+                @for (vf of verbFormOptions; track vf.value) {
+                  <button
+                    type="button"
+                    (click)="progress.setVerbDisplayForm(vf.value)"
+                    [class]="
+                      progress.settings().verbDisplayForm === vf.value
+                        ? 'py-2 px-2 rounded-sm text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white cursor-pointer'
+                        : 'py-2 px-2 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300 cursor-pointer'
+                    "
+                  >
+                    {{ vf.label }}
+                  </button>
+                }
+              </div>
+              <p class="text-[11px] text-stone-500 dark:text-stone-400">
+                Choose whether verbs &amp; adjectives show in Basic (<span class="hangul">-다</span>), Present (<span class="hangul">-아요/어요</span>), or Past (<span class="hangul">-았/었어요</span>) across study modes.
+              </p>
+            </div>
+
             <!-- Page Text Size -->
             <div class="space-y-2">
               <label class="block text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
@@ -956,6 +982,12 @@ export class DashboardComponent {
     { value: 'word', label: 'Word Only', short: 'Word' },
     { value: 'sentence', label: 'Sentence Only', short: 'Sentence' },
     { value: 'both', label: 'Word + Sentence', short: 'Both' },
+  ];
+
+  protected readonly verbFormOptions: { value: VerbDisplayForm; label: string }[] = [
+    { value: 'basic', label: 'Basic (-다)' },
+    { value: 'present', label: 'Present (-아/어요)' },
+    { value: 'past', label: 'Past (-았/었어요)' },
   ];
 
   protected readonly textSizes: { value: TextSizeOption; label: string; short: string }[] = [

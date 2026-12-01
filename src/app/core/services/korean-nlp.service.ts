@@ -302,7 +302,6 @@ export class KoreanNlpService {
       explanation = `Vowel ㅡ drops before -아/어요; the previous syllable's vowel (or default 어) decides ㅏ vs ㅓ: ${dict} → ${present}.`;
     } else if (parts?.final === 'ㄹ') {
       ruleId = 'rieul-stem';
-      ruleBadge = 'ㄹ-stem';
       const vowelHint = parts.medial === 'ㅏ' || parts.medial === 'ㅗ' ? '아요' : '어요';
       ruleBadge = `Regular ${vowelHint}`;
       explanation = `ㄹ stays before -아요/-어요: ${dict} → ${present}.`;

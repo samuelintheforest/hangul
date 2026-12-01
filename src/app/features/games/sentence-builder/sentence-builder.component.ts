@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { MorphemeResolution, VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
@@ -118,14 +118,14 @@ interface SentenceQuestion {
                   </h2>
                   @if (inputMode() === 'write' && progress.settings().sentenceMeaningHelp) {
                     <p class="text-xs text-stone-500 dark:text-stone-400">
-                      Key word: <span class="hangul font-semibold text-teal-800 dark:text-teal-300">{{ q.entry.korean }}</span>
+                      Key word: <span class="hangul font-semibold text-teal-800 dark:text-teal-300">{{ progress.preferredKorean(q.entry) }}</span>
                       ({{ q.entry.english }})
                     </p>
                   }
                 </div>
 
                 <app-audio-button
-                  [text]="q.entry.baseKorean || q.entry.korean"
+                  [text]="progress.preferredSpeechText(q.entry)"
                   [sentenceText]="q.entry.exampleKo"
                   [useAudioMode]="true"
                   size="sm"
@@ -269,11 +269,11 @@ interface SentenceQuestion {
                         {{ q.entry.exampleKo }}
                       </p>
                       <p class="text-xs text-stone-600 dark:text-stone-300">
-                        Focus word: <span class="hangul font-semibold">{{ q.entry.korean }}</span> — {{ q.entry.english }}
+                        Focus word: <span class="hangul font-semibold">{{ progress.preferredKorean(q.entry) }}</span> — {{ q.entry.english }}
                       </p>
                     </div>
                     <app-audio-button
-                      [text]="q.entry.baseKorean || q.entry.korean"
+                      [text]="progress.preferredSpeechText(q.entry)"
                       [sentenceText]="q.entry.exampleKo"
                       [useAudioMode]="true"
                       size="sm"
@@ -305,7 +305,7 @@ interface SentenceQuestion {
     </div>
   `,
 })
-export class SentenceBuilderComponent {
+export class SentenceBuilderComponent implements OnDestroy {
   private readonly vocabData = inject(VocabDataService);
   protected readonly progress = inject(ProgressService);
   private readonly nlp = inject(KoreanNlpService);
@@ -346,6 +346,10 @@ export class SentenceBuilderComponent {
     });
   }
 
+  ngOnDestroy(): void {
+    this.speech.stop();
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (this.summaryData()) return;
@@ -368,7 +372,7 @@ export class SentenceBuilderComponent {
     } else if (!isInputFocused && event.key.toLowerCase() === 'r') {
       event.preventDefault();
       this.speech.speakByMode(
-        q.entry.baseKorean || q.entry.korean,
+        this.progress.preferredSpeechText(q.entry),
         q.entry.exampleKo,
         this.progress.settings().audioReadMode
       );
@@ -383,9 +387,15 @@ export class SentenceBuilderComponent {
   }
 
   setInputMode(mode: 'tiles' | 'write'): void {
+    if (mode === this.inputMode()) return;
+    const wasChecked = this.checked();
     this.inputMode.set(mode);
     this.clearTooltip();
-    this.writeInput()?.reset();
+    if (wasChecked) {
+      this.nextQuestion();
+      return;
+    }
+    this.writeInput()?.reset(mode === 'write');
   }
 
   startRound(onlyIds?: string[]): void {
@@ -603,7 +613,7 @@ export class SentenceBuilderComponent {
 
     if (this.progress.settings().autoPlayAudio) {
       this.speech.speakByMode(
-        q.entry.baseKorean || q.entry.korean,
+        this.progress.preferredSpeechText(q.entry),
         q.entry.exampleKo,
         this.progress.settings().audioReadMode
       );

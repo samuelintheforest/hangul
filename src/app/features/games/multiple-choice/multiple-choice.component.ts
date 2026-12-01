@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
@@ -119,7 +119,7 @@ interface MatchQuestion {
                   }
                   @if ((inputMode() === 'choice' && q.direction === 'kr-en') || answered()) {
                     <app-audio-button
-                      [text]="q.target.baseKorean || q.target.korean"
+                      [text]="progress.preferredSpeechText(q.target)"
                       [sentenceText]="answered() ? q.target.exampleKo : ''"
                       [useAudioMode]="answered()"
                       size="sm"
@@ -131,17 +131,27 @@ interface MatchQuestion {
               <div class="text-center py-2 sm:py-3 space-y-1.5">
                 @if (inputMode() === 'choice' && q.direction === 'kr-en') {
                   <div class="hangul text-3xl sm:text-5xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">
-                    {{ q.target.korean }}
+                    {{ progress.preferredKorean(q.target) }}
                   </div>
                   @if (progress.settings().showRomanization && q.target.romanization) {
                     <div class="text-sm font-mono text-stone-500 dark:text-stone-400">
                       [{{ q.target.romanization }}]
                     </div>
                   }
-                  @if (q.target.presentPolite) {
-                    <div class="hangul text-sm text-teal-800 dark:text-teal-300 font-semibold">
-                      Present: {{ q.target.presentPolite }}
-                    </div>
+                  @if (q.target.presentPolite && q.target.pastPolite) {
+                    @if (progress.settings().verbDisplayForm === 'basic') {
+                      <div class="hangul text-sm text-teal-800 dark:text-teal-300 font-semibold">
+                        Present: {{ q.target.presentPolite }}
+                      </div>
+                    } @else if (progress.settings().verbDisplayForm === 'present') {
+                      <div class="hangul text-sm text-stone-500 dark:text-stone-400 font-semibold">
+                        Basic: {{ q.target.korean }}
+                      </div>
+                    } @else {
+                      <div class="hangul text-sm text-stone-500 dark:text-stone-400 font-semibold">
+                        Basic: {{ q.target.korean }} · Present: {{ q.target.presentPolite }}
+                      </div>
+                    }
                   }
                 } @else {
                   <div class="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-stone-100 leading-snug">
@@ -154,7 +164,7 @@ interface MatchQuestion {
                     @if (inputMode() === 'choice' && q.direction === 'kr-en') {
                       Starts with "{{ q.target.english.charAt(0) }}" · {{ q.target.english.length }} chars
                     } @else {
-                      Starts with "{{ (q.target.baseKorean || q.target.korean).charAt(0) }}"
+                      Starts with "{{ progress.preferredSpeechText(q.target).charAt(0) }}"
                       @if (q.target.romanization) {
                         · [{{ q.target.romanization }}]
                       }
@@ -184,7 +194,7 @@ interface MatchQuestion {
                         @if (q.direction === 'kr-en') {
                           <div class="text-sm font-semibold leading-snug">{{ opt.english }}</div>
                         } @else {
-                          <div class="hangul text-lg font-bold leading-snug">{{ opt.korean }}</div>
+                          <div class="hangul text-lg font-bold leading-snug">{{ progress.preferredKorean(opt) }}</div>
                           @if (progress.settings().showRomanization && opt.romanization) {
                             <div class="text-xs font-mono opacity-70">[{{ opt.romanization }}]</div>
                           }
@@ -198,7 +208,7 @@ interface MatchQuestion {
                 <div class="mt-5">
                   <app-hangul-write-input
                     #writeInput
-                    [expected]="q.target.baseKorean || q.target.korean"
+                    [expected]="progress.preferredSpeechText(q.target)"
                     [acceptedVariants]="acceptedWriteVariants(q.target)"
                     placeholder="Write Korean word (dictionary or polite form)..."
                     [answered]="answered()"
@@ -223,9 +233,11 @@ interface MatchQuestion {
                         class="text-xs font-mono font-bold uppercase tracking-wider"
                         [class]="isCorrect() ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300'"
                       >
-                        {{ isCorrect() ? 'Correct' : 'Answer: ' + q.target.korean }}
-                        @if (!isCorrect() && q.target.presentPolite) {
-                          <span class="hangul font-normal ml-1">({{ q.target.presentPolite }})</span>
+                        {{ isCorrect() ? 'Correct' : 'Answer: ' + progress.preferredKorean(q.target) }}
+                        @if (q.target.presentPolite && q.target.pastPolite) {
+                          <span class="hangul font-normal ml-1">
+                            ({{ q.target.korean }} · {{ q.target.presentPolite }} · {{ q.target.pastPolite }})
+                          </span>
                         }
                       </div>
                       @if (q.target.exampleKo) {
@@ -240,7 +252,7 @@ interface MatchQuestion {
 
                     @if (q.target.exampleKo) {
                       <app-audio-button
-                        [text]="q.target.baseKorean || q.target.korean"
+                        [text]="progress.preferredSpeechText(q.target)"
                         [sentenceText]="q.target.exampleKo"
                         [useAudioMode]="true"
                         size="sm"
@@ -270,7 +282,7 @@ interface MatchQuestion {
     </div>
   `,
 })
-export class MultipleChoiceComponent {
+export class MultipleChoiceComponent implements OnDestroy {
   private readonly vocabData = inject(VocabDataService);
   protected readonly progress = inject(ProgressService);
   private readonly nlp = inject(KoreanNlpService);
@@ -321,6 +333,10 @@ export class MultipleChoiceComponent {
     });
   }
 
+  ngOnDestroy(): void {
+    this.speech.stop();
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (this.summaryData()) return;
@@ -354,22 +370,30 @@ export class MultipleChoiceComponent {
   }
 
   setInputMode(mode: MatchInputMode): void {
+    if (mode === this.inputMode()) return;
+    const wasAnswered = this.answered();
     this.inputMode.set(mode);
+    if (wasAnswered) {
+      this.nextQuestion();
+      return;
+    }
     this.selectedId.set(null);
     this.writeResult.set(null);
     this.showHint.set(false);
-    this.writeInput()?.reset();
+    this.writeInput()?.reset(mode === 'write');
   }
 
   onHintClick(): void {
     if (this.inputMode() === 'write') {
       this.writeInput()?.revealNextChar();
+      this.showHint.set(true);
+      return;
     }
     this.showHint.update((v) => !v);
   }
 
   acceptedWriteVariants(entry: VocabEntry): string[] {
-    return [entry.korean, entry.presentPolite, entry.pastPolite].filter(Boolean);
+    return [entry.korean, entry.baseKorean, entry.presentPolite, entry.pastPolite].filter(Boolean);
   }
 
   startRound(onlyIds?: string[]): void {
@@ -391,7 +415,7 @@ export class MultipleChoiceComponent {
         dirSetting === 'mixed' ? (idx % 2 === 0 ? 'kr-en' : 'en-kr') : dirSetting;
 
       const distractors = this.nlp.pickSmartDistractors(target, all, 3, (e) =>
-        qDir === 'kr-en' ? e.english : e.korean
+        qDir === 'kr-en' ? e.english : this.progress.preferredKorean(e)
       );
 
       return {
@@ -509,7 +533,7 @@ export class MultipleChoiceComponent {
   }
 
   private speakQuestionAudio(q: MatchQuestion, includeSentence: boolean): void {
-    const word = q.target.baseKorean || q.target.korean;
+    const word = this.progress.preferredSpeechText(q.target);
     if (!includeSentence) {
       if (q.direction === 'kr-en') {
         this.speech.speak(word);

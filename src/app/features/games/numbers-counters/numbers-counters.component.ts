@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, inject, signal, viewChild } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
 import { ProgressService } from '../../../core/services/progress.service';
@@ -521,7 +521,7 @@ const BUILDER_PROMPTS: { en: string; ko: string; rule: string; distractors: stri
     </div>
   `,
 })
-export class NumbersCountersComponent {
+export class NumbersCountersComponent implements OnDestroy {
   private readonly vocabData = inject(VocabDataService);
   protected readonly progress = inject(ProgressService);
   private readonly nlp = inject(KoreanNlpService);
@@ -598,6 +598,10 @@ export class NumbersCountersComponent {
     this.startDrill();
   }
 
+  ngOnDestroy(): void {
+    this.speech.stop();
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (this.summaryData()) return;
@@ -645,6 +649,7 @@ export class NumbersCountersComponent {
         this.progress.settings().audioReadMode
       );
     } else if (!isInputFocused && event.key.toLowerCase() === 'h' && !this.answered()) {
+      event.preventDefault();
       this.writeInput()?.revealNextChar();
     }
   }
@@ -655,15 +660,29 @@ export class NumbersCountersComponent {
   }
 
   setWriteMode(enabled: boolean): void {
+    if (enabled === this.writeMode()) return;
+    const wasAnswered = this.answered();
     this.writeMode.set(enabled);
+    if (wasAnswered) {
+      this.nextQuestion();
+      return;
+    }
     this.selectedAnswer.set(null);
-    this.writeInput()?.reset();
+    this.gradeCorrect.set(null);
+    this.writeInput()?.reset(enabled);
   }
 
   setBuilderMode(mode: 'choice' | 'tiles' | 'write'): void {
+    if (mode === this.builderMode()) return;
+    const wasAnswered = this.answered();
     this.builderMode.set(mode);
+    if (wasAnswered) {
+      this.nextQuestion();
+      return;
+    }
     this.selectedAnswer.set(null);
-    this.writeInput()?.reset();
+    this.gradeCorrect.set(null);
+    this.writeInput()?.reset(mode === 'write');
     this.setupBuilderTokensForCurrent();
   }
 

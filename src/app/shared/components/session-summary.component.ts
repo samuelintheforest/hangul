@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionSummaryData } from '../../core/models/game.model';
+import { ProgressService } from '../../core/services/progress.service';
 import { VocabDataService } from '../../core/services/vocab-data.service';
 import { AudioButtonComponent } from './audio-button.component';
 
@@ -56,15 +57,17 @@ import { AudioButtonComponent } from './audio-button.component';
               @for (item of missedEntries(); track item.id) {
                 <div class="flex items-center justify-between gap-3 rounded-sm border border-red-300 dark:border-red-500/30 bg-red-50/70 dark:bg-red-950/20 px-3.5 py-2.5">
                   <div class="min-w-0">
-                    <div class="flex items-center gap-2">
-                      <span class="hangul font-semibold text-stone-900 dark:text-stone-100">{{ item.korean }}</span>
-                      @if (item.presentPolite) {
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="hangul font-semibold text-stone-900 dark:text-stone-100">{{ progress.preferredKorean(item) }}</span>
+                      @if (item.presentPolite && progress.settings().verbDisplayForm === 'basic') {
                         <span class="hangul text-xs text-stone-500 dark:text-stone-400">[{{ item.presentPolite }}]</span>
+                      } @else if (item.presentPolite && progress.preferredKorean(item) !== item.korean) {
+                        <span class="hangul text-xs text-stone-500 dark:text-stone-400">[Basic: {{ item.korean }}]</span>
                       }
                     </div>
                     <p class="text-xs text-stone-600 dark:text-stone-300 truncate">{{ item.english }}</p>
                   </div>
-                  <app-audio-button [text]="item.baseKorean || item.korean" size="sm" />
+                  <app-audio-button [text]="progress.preferredSpeechText(item)" size="sm" />
                 </div>
               }
             </div>
@@ -101,6 +104,7 @@ import { AudioButtonComponent } from './audio-button.component';
 })
 export class SessionSummaryComponent {
   private readonly vocabData = inject(VocabDataService);
+  protected readonly progress = inject(ProgressService);
 
   readonly summary = input.required<SessionSummaryData>();
   readonly allowMissedRetry = input<boolean>(true);

@@ -3,35 +3,21 @@ import { RouterLink } from '@angular/router';
 import { decomposeHangulSyllable } from '../../core/services/korean-nlp.service';
 import { ProgressService } from '../../core/services/progress.service';
 import { AudioButtonComponent } from '../../shared/components/audio-button.component';
+import {
+  BATCHIM_RULE_ROWS,
+  BATCHIM_SAMPLES,
+  CHEAT_ROWS,
+  CONJUGATION_DEMOS,
+  ConjugationDemo,
+  GRAMMAR_TOPICS,
+  GrammarTopicId,
+  NATIVE_NUMBERS,
+  POSITION_WORDS,
+  PositionWord,
+  SINO_NUMBERS,
+} from './grammar-data';
 
-type GrammarSectionFilter = 'all' | 'rules' | 'l1-3' | 'l4-6' | 'l7-9' | 'cheatsheet';
-
-interface ConjugationDemo {
-  dict: string;
-  meaning: string;
-  stem: string;
-  rule: string;
-  ruleType: 'bright' | 'dark' | 'hada' | 'bieup';
-  present: string;
-  past: string;
-  breakdown: string;
-}
-
-interface PositionWord {
-  ko: string;
-  en: string;
-  example: string;
-  exampleEn: string;
-}
-
-interface CheatRow {
-  lesson: string;
-  grammar: string;
-  rule: string;
-  functionEn: string;
-  example: string;
-  exampleEn: string;
-}
+type CheatLessonFilter = 'all' | 'L1-3' | 'L4-6' | 'L7-9';
 
 @Component({
   selector: 'app-grammar-guide',
@@ -41,7 +27,7 @@ interface CheatRow {
     <div class="min-h-screen bg-[#f4f1ea] dark:bg-[#131518] text-stone-900 dark:text-stone-100">
       <!-- Top Bar -->
       <header class="sticky top-0 z-30 bg-[#f4f1ea]/95 dark:bg-[#131518]/95 backdrop-blur border-b border-[#d6d0c4] dark:border-[#2c313a]">
-        <div class="max-w-5xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+        <div class="max-w-4xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
             <a
               routerLink="/"
@@ -54,17 +40,17 @@ interface CheatRow {
               </svg>
             </a>
             <div class="min-w-0">
-              <h1 class="text-xs sm:text-sm font-bold uppercase tracking-wide text-stone-900 dark:text-stone-100 truncate">
-                Korean 1A Grammar Guide
+              <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
+                Korean 1A Reference
+              </div>
+              <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">
+                Visual Grammar Guide
               </h1>
-              <p class="text-[11px] font-mono text-stone-500 dark:text-stone-400 truncate">
-                Lessons 1–9 · Visual Reference &amp; Interactive Sandbox
-              </p>
             </div>
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
-            <!-- Quick Text Size -->
+            <!-- Quick Text Size (Desktop) -->
             <div class="hidden sm:inline-flex items-center rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-0.5">
               @for (sz of textSizes; track sz.value) {
                 <button
@@ -86,6 +72,7 @@ interface CheatRow {
               (click)="progress.toggleTheme()"
               class="inline-flex items-center justify-center w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] text-stone-600 dark:text-stone-300 hover:border-teal-700 dark:hover:border-teal-400 transition cursor-pointer"
               title="Toggle Light / Dark Mode"
+              aria-label="Toggle Theme"
             >
               @if (progress.settings().theme === 'dark') {
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
@@ -123,745 +110,814 @@ interface CheatRow {
           </div>
         </div>
 
-        <!-- Section Navigation Tabs -->
-        <div class="border-t border-[#e5dfd4] dark:border-[#242931] bg-[#fdfbf7]/80 dark:bg-[#171a1f]/90">
-          <div class="max-w-5xl mx-auto px-3 sm:px-6 py-2 flex items-center gap-1.5 overflow-x-auto">
-            @for (tab of sectionTabs; track tab.id) {
+        <!-- Separated Topic Switcher -->
+        <div class="border-t border-[#e5dfd4] dark:border-[#242931] bg-[#fdfbf7]/90 dark:bg-[#171a1f]/95">
+          <div class="max-w-4xl mx-auto px-3 sm:px-6 py-2 flex items-center gap-1.5 overflow-x-auto">
+            @for (tab of topics; track tab.id) {
               <button
                 type="button"
-                (click)="activeSection.set(tab.id)"
+                (click)="selectTopic(tab.id)"
                 [class]="
-                  activeSection() === tab.id
-                    ? 'px-3 py-1.5 rounded-sm text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white whitespace-nowrap cursor-pointer'
-                    : 'px-3 py-1.5 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-600 dark:text-stone-300 hover:border-teal-700 whitespace-nowrap cursor-pointer'
+                  activeTopic() === tab.id
+                    ? 'px-3 py-1.5 rounded-sm text-xs font-semibold bg-teal-700 dark:bg-teal-600 text-white whitespace-nowrap cursor-pointer transition'
+                    : 'px-3 py-1.5 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] text-stone-600 dark:text-stone-300 hover:border-teal-700 whitespace-nowrap cursor-pointer transition'
                 "
               >
-                {{ tab.label }}
+                {{ tab.shortTitle }}
               </button>
             }
           </div>
         </div>
       </header>
 
-      <main class="max-w-5xl mx-auto px-3 sm:px-6 py-6 space-y-6 pb-12">
-        <!-- =========================================================
-             SECTION 1: TWO GOLDEN MASTER RULES + INTERACTIVE LABS
-             ========================================================= -->
-        @if (showSection('rules')) {
-          <section class="space-y-4">
-            <div class="flex items-center justify-between">
-              <div>
-                <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
-                  Foundation · Core System
-                </div>
-                <h2 class="text-xl font-bold text-stone-900 dark:text-stone-100">
-                  The 2 Golden Rules of Korean 1A
-                </h2>
-              </div>
+      <main class="max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-6 pb-14">
+        <!-- Focused Topic Overview Card -->
+        @if (currentTopicMeta(); as meta) {
+          <div class="rounded-md border border-teal-700/35 dark:border-teal-500/30 bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6">
+            <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-teal-800 dark:text-teal-400">
+              {{ meta.eyebrow }}
             </div>
+            <h2 class="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 mt-1">
+              {{ meta.title }}
+            </h2>
+            <p class="text-sm text-stone-600 dark:text-stone-400 mt-1.5 leading-relaxed">
+              {{ meta.summary }}
+            </p>
+          </div>
+        }
 
-            <!-- Golden Rule 1: Interactive Batchim Decision Machine -->
-            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-5">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#e5dfd4] dark:border-[#2e343d]">
-                <div>
-                  <span class="text-xs font-mono font-bold uppercase px-2 py-0.5 rounded-sm bg-teal-700 text-white mr-2">
-                    Rule 01
-                  </span>
-                  <span class="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100">
-                    The Batchim (받침) Final Consonant Rule
-                  </span>
-                  <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-1">
-                    Look at the <strong>last syllable</strong> of a noun. Does it have a consonant at the bottom (받침)? That single check picks the right particle every time.
-                  </p>
-                </div>
+        <!-- =========================================================
+             TOPIC 1: SOUNDS & BATCHIM
+             ========================================================= -->
+        @if (activeTopic() === 'batchim') {
+          <div class="space-y-6">
+            <!-- Card 1: The Big Idea Visual -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-5">
+              <div class="space-y-1">
+                <span class="inline-block text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded-sm bg-teal-700 text-white">
+                  Step 1 · How to Read the Last Block
+                </span>
+                <h3 class="text-lg font-bold">Does the final syllable have a bottom consonant?</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+                  Korean particles change spelling so they flow smoothly off your tongue. Look ONLY at the <strong>last character</strong> of the noun:
+                </p>
               </div>
 
-              <!-- Visual 2-Branch Flowchart -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div
-                  class="rounded-sm border p-4 transition"
-                  [class]="
-                    batchimInfo().hasBatchim === true
-                      ? 'border-teal-700 dark:border-teal-400 bg-teal-50/70 dark:bg-teal-950/30'
-                      : 'border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/60 dark:bg-[#131518]'
-                  "
-                >
-                  <div class="flex items-center justify-between mb-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Ends in Consonant -->
+                <div class="rounded-sm border border-teal-700/40 bg-teal-50/50 dark:bg-teal-950/25 p-4 space-y-3">
+                  <div class="flex items-center justify-between">
                     <span class="text-xs font-mono font-bold uppercase text-teal-800 dark:text-teal-300">
-                      Branch A · Ends in Consonant (받침 O)
+                      Ends in Consonant (받침 있음)
                     </span>
-                    <span class="text-[11px] font-mono text-stone-500">e.g. 책, 이름, 회사원</span>
+                    <span class="hangul text-2xl font-bold text-teal-900 dark:text-teal-200">책</span>
                   </div>
-                  <div class="grid grid-cols-3 gap-1.5 text-xs font-mono">
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">is / are</div>
-                      <div class="hangul font-bold text-sm text-teal-800 dark:text-teal-300">이에요</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">topic</div>
-                      <div class="hangul font-bold text-sm text-teal-800 dark:text-teal-300">은</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">subject</div>
-                      <div class="hangul font-bold text-sm text-teal-800 dark:text-teal-300">이</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">object</div>
-                      <div class="hangul font-bold text-sm text-teal-800 dark:text-teal-300">을</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">and (written)</div>
-                      <div class="hangul font-bold text-sm text-teal-800 dark:text-teal-300">과</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">please (verb)</div>
-                      <div class="hangul font-bold text-sm text-teal-800 dark:text-teal-300">-으세요</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  class="rounded-sm border p-4 transition"
-                  [class]="
-                    batchimInfo().hasBatchim === false
-                      ? 'border-amber-600 dark:border-amber-400 bg-amber-50/70 dark:bg-amber-950/30'
-                      : 'border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/60 dark:bg-[#131518]'
-                  "
-                >
-                  <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-mono font-bold uppercase text-amber-800 dark:text-amber-300">
-                      Branch B · Ends in Vowel (받침 X)
+                  <div class="flex items-center gap-2 text-xs font-mono">
+                    <span class="px-2 py-1 rounded-xs bg-[#fdfbf7] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46]">
+                      ㅊ + ㅐ
                     </span>
-                    <span class="text-[11px] font-mono text-stone-500">e.g. 친구, 의자, 영화</span>
+                    <span>+</span>
+                    <span class="px-2 py-1 rounded-xs bg-teal-700 text-white font-bold">
+                      Bottom: ㄱ
+                    </span>
                   </div>
-                  <div class="grid grid-cols-3 gap-1.5 text-xs font-mono">
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">is / are</div>
-                      <div class="hangul font-bold text-sm text-amber-800 dark:text-amber-300">예요</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">topic</div>
-                      <div class="hangul font-bold text-sm text-amber-800 dark:text-amber-300">는</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">subject</div>
-                      <div class="hangul font-bold text-sm text-amber-800 dark:text-amber-300">가</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">object</div>
-                      <div class="hangul font-bold text-sm text-amber-800 dark:text-amber-300">를</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">and (written)</div>
-                      <div class="hangul font-bold text-sm text-amber-800 dark:text-amber-300">와</div>
-                    </div>
-                    <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2 text-center">
-                      <div class="text-stone-400 text-[10px]">please (verb)</div>
-                      <div class="hangul font-bold text-sm text-amber-800 dark:text-amber-300">-세요</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Interactive Batchim Tester -->
-              <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-xs font-mono font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400">
-                    Interactive Batchim Tester — Click a noun or type any Korean word:
-                  </span>
-                  <div class="flex flex-wrap gap-1.5">
-                    @for (sample of batchimSamples; track sample) {
-                      <button
-                        type="button"
-                        (click)="batchimInput.set(sample)"
-                        [class]="
-                          batchimInput() === sample
-                            ? 'hangul px-2.5 py-1 rounded-sm text-xs font-bold bg-teal-700 text-white cursor-pointer'
-                            : 'hangul px-2.5 py-1 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] hover:border-teal-700 cursor-pointer'
-                        "
-                      >
-                        {{ sample }}
-                      </button>
-                    }
-                  </div>
-                </div>
-
-                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                  <input
-                    type="text"
-                    [value]="batchimInput()"
-                    (input)="onBatchimInput($event)"
-                    placeholder="Type a Korean noun..."
-                    class="hangul w-full sm:w-48 rounded-sm border border-[#c8c1b4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] px-3 py-2 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-teal-600"
-                  />
-
-                  @if (batchimInfo().valid) {
-                    <div class="flex-1 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] px-3.5 py-2">
-                      <div class="text-xs">
-                        Last syllable:
-                        <span class="hangul text-base font-bold mx-1">{{ batchimInfo().lastChar }}</span>
-                        →
-                        @if (batchimInfo().hasBatchim) {
-                          <span class="font-mono font-bold text-teal-800 dark:text-teal-300">
-                            Has Batchim [{{ batchimInfo().finalConsonant }}]
-                          </span>
-                        } @else {
-                          <span class="font-mono font-bold text-amber-800 dark:text-amber-300">
-                            No Batchim (Vowel ending)
-                          </span>
-                        }
-                      </div>
-                      <div class="flex flex-wrap items-center gap-2 text-xs font-bold hangul">
-                        <span class="px-2 py-0.5 rounded-xs bg-teal-700/10 text-teal-800 dark:text-teal-300">
-                          {{ batchimInfo().clean }}{{ batchimInfo().hasBatchim ? '이에요' : '예요' }}
-                        </span>
-                        <span class="px-2 py-0.5 rounded-xs bg-amber-700/10 text-amber-800 dark:text-amber-300">
-                          {{ batchimInfo().clean }}{{ batchimInfo().hasBatchim ? '은' : '는' }}
-                        </span>
-                        <span class="px-2 py-0.5 rounded-xs bg-stone-500/10 text-stone-800 dark:text-stone-200">
-                          {{ batchimInfo().clean }}{{ batchimInfo().hasBatchim ? '을' : '를' }}
-                        </span>
-                        <app-audio-button [text]="batchimInfo().clean + (batchimInfo().hasBatchim ? '이에요' : '예요')" size="sm" />
-                      </div>
-                    </div>
-                  }
-                </div>
-              </div>
-            </div>
-
-            <!-- Golden Rule 2: Interactive Vowel Harmony & Conjugation Flow -->
-            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-5">
-              <div class="pb-3 border-b border-[#e5dfd4] dark:border-[#2e343d]">
-                <span class="text-xs font-mono font-bold uppercase px-2 py-0.5 rounded-sm bg-amber-700 text-white mr-2">
-                  Rule 02
-                </span>
-                <span class="font-bold text-base sm:text-lg text-stone-900 dark:text-stone-100">
-                  Vowel Harmony (모음조화) — Present &amp; Past Polite Endings
-                </span>
-                <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-1">
-                  Drop <span class="hangul font-bold">-다</span> from the dictionary form, then inspect the stem's <strong>last vowel</strong>.
-                </p>
-              </div>
-
-              <!-- Visual 4-Path Matrix -->
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                <div class="rounded-sm border border-teal-700/40 bg-teal-50/60 dark:bg-teal-950/25 p-3 space-y-1">
-                  <div class="font-mono font-bold uppercase text-teal-800 dark:text-teal-300">1. Bright (ㅏ / ㅗ)</div>
-                  <div class="hangul text-base font-bold">-아요 / -았어요</div>
-                  <p class="text-stone-600 dark:text-stone-400">앉다 → 앉아요 / 앉았어요</p>
-                  <p class="text-stone-600 dark:text-stone-400">보다 → 봐요 / 봤어요</p>
-                </div>
-                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] p-3 space-y-1">
-                  <div class="font-mono font-bold uppercase text-stone-700 dark:text-stone-300">2. Other Vowels</div>
-                  <div class="hangul text-base font-bold">-어요 / -었어요</div>
-                  <p class="text-stone-600 dark:text-stone-400">먹다 → 먹어요 / 먹었어요</p>
-                  <p class="text-stone-600 dark:text-stone-400">읽다 → 읽어요 / 읽었어요</p>
-                </div>
-                <div class="rounded-sm border border-amber-500/40 bg-amber-50/60 dark:bg-amber-950/25 p-3 space-y-1">
-                  <div class="font-mono font-bold uppercase text-amber-800 dark:text-amber-300">3. 하다 Verbs/Adj</div>
-                  <div class="hangul text-base font-bold">해요 / 했어요</div>
-                  <p class="text-stone-600 dark:text-stone-400">공부하다 → 공부해요</p>
-                  <p class="text-stone-600 dark:text-stone-400">일하다 → 일했어요</p>
-                </div>
-                <div class="rounded-sm border border-red-500/40 bg-red-50/60 dark:bg-red-950/25 p-3 space-y-1">
-                  <div class="font-mono font-bold uppercase text-red-800 dark:text-red-300">4. ㅂ-Irregular</div>
-                  <div class="hangul text-base font-bold">ㅂ→우 = 워요 / 웠어요</div>
-                  <p class="text-stone-600 dark:text-stone-400">춥다 → 추워요 / 추웠어요</p>
-                  <p class="text-stone-600 dark:text-stone-400">덥다 → 더워요 / 더웠어요</p>
-                </div>
-              </div>
-
-              <!-- Interactive Conjugation Stepper -->
-              <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4 space-y-3">
-                <div class="text-xs font-mono font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-400">
-                  Interactive Conjugation Breakdown — Click any verb/adjective:
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                  @for (demo of conjugationDemos; track demo.dict) {
-                    <button
-                      type="button"
-                      (click)="selectedDemo.set(demo)"
-                      [class]="
-                        selectedDemo().dict === demo.dict
-                          ? 'hangul px-3 py-1.5 rounded-sm text-xs font-bold bg-teal-700 text-white cursor-pointer'
-                          : 'hangul px-3 py-1.5 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] hover:border-teal-700 cursor-pointer'
-                      "
-                    >
-                      {{ demo.dict }} ({{ demo.meaning }})
-                    </button>
-                  }
-                </div>
-
-                @if (selectedDemo(); as d) {
-                  <div class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1 items-center">
-                    <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-3 text-center">
-                      <div class="text-[10px] font-mono uppercase text-stone-400">Dictionary</div>
-                      <div class="hangul text-xl font-bold">{{ d.dict }}</div>
-                    </div>
-                    <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-3 text-center">
-                      <div class="text-[10px] font-mono uppercase text-amber-700 dark:text-amber-400">{{ d.rule }}</div>
-                      <div class="hangul text-xs font-semibold mt-1 text-stone-700 dark:text-stone-300">{{ d.breakdown }}</div>
-                    </div>
-                    <div class="rounded-sm border border-teal-700/40 bg-teal-50/70 dark:bg-teal-950/30 p-3 text-center flex items-center justify-between gap-2">
-                      <div class="text-left">
-                        <div class="text-[10px] font-mono uppercase text-teal-800 dark:text-teal-300">Present</div>
-                        <div class="hangul text-lg font-bold">{{ d.present }}</div>
-                      </div>
-                      <app-audio-button [text]="d.present" size="sm" />
-                    </div>
-                    <div class="rounded-sm border border-emerald-600/40 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 text-center flex items-center justify-between gap-2">
-                      <div class="text-left">
-                        <div class="text-[10px] font-mono uppercase text-emerald-800 dark:text-emerald-300">Past</div>
-                        <div class="hangul text-lg font-bold">{{ d.past }}</div>
-                      </div>
-                      <app-audio-button [text]="d.past" size="sm" />
-                    </div>
-                  </div>
-                }
-              </div>
-            </div>
-          </section>
-        }
-
-        <!-- =========================================================
-             SECTION 2: LESSONS 1–3
-             ========================================================= -->
-        @if (showSection('l1-3')) {
-          <section class="space-y-4">
-            <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
-              Lessons 1 – 3 · Identity, Negation, Liaison &amp; Space
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Lesson 1 -->
-              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h3 class="font-bold text-base">Lesson 1 · Introductions</h3>
-                  <span class="text-[11px] font-mono px-2 py-0.5 rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46]">
-                    이에요/예요 · 은/는 · 누구
-                  </span>
-                </div>
-                <ul class="space-y-2 text-xs sm:text-sm text-stone-700 dark:text-stone-300">
-                  <li>
-                    <strong>1.1 Noun + 이에요 / 예요</strong> ("am / is / are"): Attaches to nouns to identify people or objects. Questions keep the same form—only pitch rises at the end.
-                  </li>
-                  <li>
-                    <strong>1.2 Topic Marker (은 / 는)</strong>: Marks what the sentence is about ("as for me..."), used for introductions and topic shifts.
-                  </li>
-                  <li>
-                    <strong>1.3 Question "Who?" (누구)</strong>:
-                    <span class="hangul font-semibold ml-1">누구예요? → 친구예요.</span>
-                  </li>
-                </ul>
-                <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46] p-3 flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div class="hangul font-bold text-sm">저는 회사원이에요. 제 이름은 안나예요.</div>
-                    <div class="text-stone-500">I am an office worker. My name is Anna.</div>
-                  </div>
-                  <app-audio-button text="저는 회사원이에요. 제 이름은 안나예요." size="sm" />
-                </div>
-              </div>
-
-              <!-- Lesson 2 -->
-              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                  <h3 class="font-bold text-base">Lesson 2 · Subject, Negation &amp; Liaison</h3>
-                  <span class="text-[11px] font-mono px-2 py-0.5 rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46]">
-                    이/가 · 아니에요 · 연음
-                  </span>
-                </div>
-                <ul class="space-y-2 text-xs sm:text-sm text-stone-700 dark:text-stone-300">
-                  <li>
-                    <strong>2.1 Subject Marker (이 / 가)</strong>: Used with question words, new info, negation, and before <span class="hangul">있다/없다</span>.
-                  </li>
-                  <li>
-                    <strong>Noun Negation (이/가 아니에요)</strong>: Attach 이/가 + space + 아니에요 ("is not").
-                    <div class="hangul font-semibold mt-0.5">동생이 아니에요. (Not my younger sibling.)</div>
-                  </li>
-                  <li>
-                    <strong>2.3 Pronunciation — Liaison (연음)</strong>: A final consonant (받침) slides into the silent ㅇ of the next syllable:
-                    <div class="font-mono text-xs mt-1 text-teal-800 dark:text-teal-300">
-                      맞아요 → [마자요] · 이름은 → [이르믄] · 회사원이에요 → [회사워니에요]
-                    </div>
-                  </li>
-                </ul>
-                <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46] p-3 flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div class="hangul font-bold text-sm">이름이 뭐예요? 전화번호가 뭐예요?</div>
-                    <div class="text-stone-500">What is your name? What is your phone number?</div>
-                  </div>
-                  <app-audio-button text="이름이 뭐예요? 전화번호가 뭐예요?" size="sm" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Lesson 3: Demonstratives + Interactive Spatial Position Diagram -->
-            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="font-bold text-base sm:text-lg">Lesson 3 · Demonstratives &amp; Spatial Position Words</h3>
-                <span class="text-xs font-mono px-2 py-0.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518]">
-                  이 / 그 / 저 · N + Position + 에 있다/없다
-                </span>
-              </div>
-
-              <!-- Demonstratives 3-step distance bar -->
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                <div class="rounded-sm border border-teal-700/40 bg-teal-50/50 dark:bg-teal-950/25 p-3">
-                  <div class="hangul text-lg font-bold text-teal-800 dark:text-teal-300">이 (this)</div>
-                  <div class="text-stone-600 dark:text-stone-400">Near the speaker · <span class="hangul font-semibold">이 사람</span></div>
-                </div>
-                <div class="rounded-sm border border-amber-500/40 bg-amber-50/50 dark:bg-amber-950/25 p-3">
-                  <div class="hangul text-lg font-bold text-amber-800 dark:text-amber-300">그 (that)</div>
-                  <div class="text-stone-600 dark:text-stone-400">Near the listener · <span class="hangul font-semibold">그 책</span></div>
-                </div>
-                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] p-3">
-                  <div class="hangul text-lg font-bold">저 (that over there)</div>
-                  <div class="text-stone-600 dark:text-stone-400">Far from both · <span class="hangul font-semibold">저 가방</span></div>
-                </div>
-              </div>
-
-              <!-- Visual Position Compass around a Desk -->
-              <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4 space-y-3">
-                <div class="text-xs font-mono font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                  Visual Position Map (Postpositions follow the noun: [Noun] + [Position] + 에 있어요/없어요)
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  @for (pos of positionWords; track pos.ko) {
-                    <button
-                      type="button"
-                      (click)="selectedPos.set(pos)"
-                      [class]="
-                        selectedPos().ko === pos.ko
-                          ? 'p-2.5 rounded-sm border border-teal-700 dark:border-teal-400 bg-teal-700 text-white text-left transition cursor-pointer'
-                          : 'p-2.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] hover:border-teal-700 text-left transition cursor-pointer'
-                      "
-                    >
-                      <div class="hangul font-bold text-base">{{ pos.ko }}</div>
-                      <div class="text-[11px] opacity-85">{{ pos.en }}</div>
-                    </button>
-                  }
-                </div>
-
-                @if (selectedPos(); as p) {
-                  <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-3 flex items-center justify-between gap-3">
-                    <div>
-                      <div class="hangul text-base font-bold text-teal-800 dark:text-teal-300">{{ p.example }}</div>
-                      <div class="text-xs text-stone-600 dark:text-stone-400">{{ p.exampleEn }}</div>
-                    </div>
-                    <app-audio-button [text]="p.example" size="sm" />
-                  </div>
-                }
-              </div>
-            </div>
-          </section>
-        }
-
-        <!-- =========================================================
-             SECTION 3: LESSONS 4–6
-             ========================================================= -->
-        @if (showSection('l4-6')) {
-          <section class="space-y-4">
-            <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
-              Lessons 4 – 6 · Objects, Connecting Nouns, Native Numbers &amp; Pronunciation
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- Lesson 4 & 5 -->
-              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
-                <h3 class="font-bold text-base">Lesson 4 &amp; 5 · Object Marker, Destination &amp; "And / With"</h3>
-                <ul class="space-y-2 text-xs sm:text-sm text-stone-700 dark:text-stone-300">
-                  <li>
-                    <strong>4.2 Object Marker (을 / 를)</strong>: Consonant → <span class="hangul font-bold">책을 읽어요</span> | Vowel → <span class="hangul font-bold">영화를 봐요</span>. In speech, <span class="hangul">무엇을</span> shortens to <span class="hangul font-bold">뭘 / 뭐</span>.
-                  </li>
-                  <li>
-                    <strong>Intonation (발음)</strong>: Questions rise <span class="font-mono">[↗]</span> (<span class="hangul">공부해요?</span>) while statements fall <span class="font-mono">[↘]</span> (<span class="hangul">공부해요.</span>).
-                  </li>
-                  <li>
-                    <strong>5.1 Destination (에 가다)</strong>: <span class="hangul font-semibold">영화관에 가요.</span> (I go to the cinema.)
-                  </li>
-                  <li>
-                    <strong>5.2 Connecting Nouns (하고 / 와 / 과)</strong>: <span class="hangul">하고</span> works after ANY noun for "and" (<span class="hangul">빵하고 우유</span>) or "with [person]" (<span class="hangul">친구들하고 같이</span>). Written Korean also uses <span class="hangul">와</span> (vowel) / <span class="hangul">과</span> (consonant).
-                  </li>
-                </ul>
-              </div>
-
-              <!-- Lesson 6.3 Pronunciation: 7 Final Coda Sounds + -(으)세요 -->
-              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
-                <h3 class="font-bold text-base">Lesson 6.3 · Polite Requests &amp; 7 Final Coda Sounds</h3>
-                <p class="text-xs sm:text-sm text-stone-700 dark:text-stone-300">
-                  <strong>-(으)세요</strong> makes polite requests: consonant stem → <span class="hangul font-bold">-으세요</span> (<span class="hangul">여기 앉으세요</span>), vowel stem → <span class="hangul font-bold">-세요</span> (<span class="hangul">빵 두 개 주세요</span>).
-                </p>
-                <div class="rounded-sm border border-amber-500/40 bg-amber-50/60 dark:bg-amber-950/25 p-3 space-y-2 text-xs">
-                  <div class="font-mono font-bold uppercase text-amber-800 dark:text-amber-300">
-                    The 7 Final Syllable Sounds (받침 대표음: ㄱ, ㄴ, ㄷ, ㄹ, ㅁ, ㅂ, ㅇ)
-                  </div>
-                  <p class="text-stone-700 dark:text-stone-300">
-                    At the end of a syllable, all Korean consonants simplify into just 7 sounds:
+                  <p class="text-xs text-stone-600 dark:text-stone-300">
+                    The block has a consonant sitting on the bottom floor, so pick a particle starting with a vowel/ㅇ: <strong class="hangul text-teal-800 dark:text-teal-300">책을, 책이, 책은</strong>.
                   </p>
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 font-mono">
-                    <div class="rounded-xs bg-[#fdfbf7] dark:bg-[#1b1f24] border border-[#d6d0c4] dark:border-[#343b46] p-2">
-                      <div class="font-bold text-teal-800 dark:text-teal-300">ㅋ, ㄲ → [ㄱ]</div>
-                      <div class="hangul text-stone-600 dark:text-stone-400">책, 밖, 부엌</div>
+                </div>
+
+                <!-- Ends in Vowel -->
+                <div class="rounded-sm border border-amber-500/45 bg-amber-50/50 dark:bg-amber-950/25 p-4 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-mono font-bold uppercase text-amber-800 dark:text-amber-300">
+                      Ends in Vowel (받침 없음)
+                    </span>
+                    <span class="hangul text-2xl font-bold text-amber-900 dark:text-amber-200">친구</span>
+                  </div>
+                  <div class="flex items-center gap-2 text-xs font-mono">
+                    <span class="px-2 py-1 rounded-xs bg-[#fdfbf7] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46]">
+                      구 = ㄱ + ㅜ
+                    </span>
+                    <span>+</span>
+                    <span class="px-2 py-1 rounded-xs border border-dashed border-amber-600 text-amber-800 dark:text-amber-300 font-bold">
+                      Bottom: Empty
+                    </span>
+                  </div>
+                  <p class="text-xs text-stone-600 dark:text-stone-300">
+                    The bottom is open and ends in vowel <span class="hangul font-bold">ㅜ</span>, so pick the smooth consonant-starting particle: <strong class="hangul text-amber-800 dark:text-amber-300">친구를, 친구가, 친구는</strong>.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Clean Particle Comparison List -->
+              <div class="overflow-x-auto pt-2">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-[#d6d0c4] dark:border-[#343b46] text-[11px] font-mono uppercase text-stone-500 dark:text-stone-400">
+                      <th class="py-2 pr-3">Meaning</th>
+                      <th class="py-2 pr-3">With Batchim (책)</th>
+                      <th class="py-2 pr-3">No Batchim (친구)</th>
+                      <th class="py-2">Example</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#e5dfd4] dark:divide-[#262b33]">
+                    @for (row of batchimRuleRows; track row.role) {
+                      <tr>
+                        <td class="py-2.5 pr-3 text-xs sm:text-sm font-medium text-stone-700 dark:text-stone-300">{{ row.role }}</td>
+                        <td class="py-2.5 pr-3 hangul font-bold text-teal-800 dark:text-teal-300">{{ row.consonant }}</td>
+                        <td class="py-2.5 pr-3 hangul font-bold text-amber-800 dark:text-amber-300">{{ row.vowel }}</td>
+                        <td class="py-2.5">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="hangul text-xs sm:text-sm">{{ row.example }}</span>
+                            <app-audio-button [text]="row.audio" size="sm" />
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <!-- Card 2: Interactive Batchim Tester -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+              <div class="space-y-1">
+                <span class="inline-block text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded-sm bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900">
+                  Step 2 · Try It Yourself
+                </span>
+                <h3 class="text-lg font-bold">Interactive Batchim Checker</h3>
+                <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
+                  Pick a sample noun or type any Korean word to see its exact particles immediately.
+                </p>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                @for (sample of batchimSamples; track sample) {
+                  <button
+                    type="button"
+                    (click)="batchimInput.set(sample)"
+                    [class]="
+                      batchimInput() === sample
+                        ? 'hangul px-3 py-1.5 rounded-sm text-xs font-bold bg-teal-700 text-white cursor-pointer'
+                        : 'hangul px-3 py-1.5 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] hover:border-teal-700 cursor-pointer'
+                    "
+                  >
+                    {{ sample }}
+                  </button>
+                }
+              </div>
+
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <input
+                  type="text"
+                  [value]="batchimInput()"
+                  (input)="onBatchimInput($event)"
+                  placeholder="Type a Korean noun..."
+                  class="hangul w-full sm:w-52 rounded-sm border border-[#c8c1b4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] px-3.5 py-2.5 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-teal-600"
+                />
+
+                @if (batchimInfo().valid) {
+                  <div class="flex-1 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] px-4 py-3">
+                    <div class="text-xs sm:text-sm">
+                      Last syllable <span class="hangul text-base font-bold mx-1">{{ batchimInfo().lastChar }}</span> →
+                      @if (batchimInfo().hasBatchim) {
+                        <span class="font-mono font-bold text-teal-800 dark:text-teal-300">
+                          Has Bottom Consonant [{{ batchimInfo().finalConsonant }}]
+                        </span>
+                      } @else {
+                        <span class="font-mono font-bold text-amber-800 dark:text-amber-300">
+                          Ends in Vowel (No Batchim)
+                        </span>
+                      }
                     </div>
-                    <div class="rounded-xs bg-[#fdfbf7] dark:bg-[#1b1f24] border border-[#d6d0c4] dark:border-[#343b46] p-2">
-                      <div class="font-bold text-teal-800 dark:text-teal-300">ㅅ,ㅆ,ㅈ,ㅊ,ㅌ → [ㄷ]</div>
-                      <div class="hangul text-stone-600 dark:text-stone-400">다섯 [다섣], 옷, 꽃</div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs font-bold hangul">
+                      <span class="px-2.5 py-1 rounded-xs bg-teal-700/10 text-teal-800 dark:text-teal-300">
+                        {{ batchimInfo().clean }}{{ batchimInfo().hasBatchim ? '이에요' : '예요' }}
+                      </span>
+                      <span class="px-2.5 py-1 rounded-xs bg-amber-700/10 text-amber-800 dark:text-amber-300">
+                        {{ batchimInfo().clean }}{{ batchimInfo().hasBatchim ? '은' : '는' }}
+                      </span>
+                      <span class="px-2.5 py-1 rounded-xs bg-stone-500/10 text-stone-800 dark:text-stone-200">
+                        {{ batchimInfo().clean }}{{ batchimInfo().hasBatchim ? '을' : '를' }}
+                      </span>
+                      <app-audio-button [text]="batchimInfo().clean + (batchimInfo().hasBatchim ? '이에요' : '예요')" size="sm" />
                     </div>
-                    <div class="rounded-xs bg-[#fdfbf7] dark:bg-[#1b1f24] border border-[#d6d0c4] dark:border-[#343b46] p-2">
-                      <div class="font-bold text-teal-800 dark:text-teal-300">ㅍ → [ㅂ]</div>
-                      <div class="hangul text-stone-600 dark:text-stone-400">밥, 앞, 옆</div>
-                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+
+            <!-- Card 3: Pronunciation Shortcuts -->
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
+                <span class="inline-block text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded-sm border border-teal-700/40 text-teal-800 dark:text-teal-300">
+                  Shortcut 1 · Sound Linking (연음)
+                </span>
+                <h3 class="text-base font-bold">Bottom Consonants Slide Into Empty ㅇ</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+                  Because initial <span class="hangul font-bold">ㅇ</span> is silent, a bottom consonant automatically hops over into the next syllable when speaking:
+                </p>
+                <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46] p-3.5 space-y-2 text-xs sm:text-sm font-mono">
+                  <div class="flex items-center justify-between">
+                    <span><span class="hangul font-bold">맞아요</span> → <span class="text-teal-800 dark:text-teal-300 font-bold">[마자요]</span></span>
+                    <app-audio-button text="맞아요" size="sm" />
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span><span class="hangul font-bold">이름은</span> → <span class="text-teal-800 dark:text-teal-300 font-bold">[이르믄]</span></span>
+                    <app-audio-button text="이름은" size="sm" />
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span><span class="hangul font-bold">회사원이에요</span> → <span class="text-teal-800 dark:text-teal-300 font-bold">[회사워니에요]</span></span>
+                    <app-audio-button text="회사원이에요" size="sm" />
                   </div>
                 </div>
               </div>
-            </div>
 
-            <!-- Dual Number System Visual Comparator (Lesson 2.2 + 6.1 + 6.2) -->
-            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-4">
+              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
+                <span class="inline-block text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded-sm border border-amber-500/40 text-amber-800 dark:text-amber-300">
+                  Shortcut 2 · 7 Ending Sounds
+                </span>
+                <h3 class="text-base font-bold">Complex Bottoms Simplify at Rest</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
+                  If no vowel follows, bottom consonants never release an extra puff—they reduce to one of 7 soft stops:
+                </p>
+                <div class="space-y-2 text-xs sm:text-sm">
+                  <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46] p-2.5 flex items-center justify-between">
+                    <span class="font-mono font-bold text-teal-800 dark:text-teal-300">ㅋ, ㄲ → [ㄱ] sound</span>
+                    <span class="hangul text-stone-600 dark:text-stone-300">밖 [박], 부엌 [부억]</span>
+                  </div>
+                  <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46] p-2.5 flex items-center justify-between">
+                    <span class="font-mono font-bold text-teal-800 dark:text-teal-300">ㅅ, ㅆ, ㅈ, ㅊ, ㅌ → [ㄷ] sound</span>
+                    <span class="hangul text-stone-600 dark:text-stone-300">다섯 [다섣], 옷 [옫]</span>
+                  </div>
+                  <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46] p-2.5 flex items-center justify-between">
+                    <span class="font-mono font-bold text-teal-800 dark:text-teal-300">ㅍ → [ㅂ] sound</span>
+                    <span class="hangul text-stone-600 dark:text-stone-300">앞 [압], 옆 [엽]</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        }
+
+        <!-- =========================================================
+             TOPIC 2: PRESENT & PAST TENSE CONJUGATION
+             ========================================================= -->
+        @if (activeTopic() === 'tenses') {
+          <div class="space-y-6">
+            <!-- 3-Step Formula -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-5">
+              <div class="space-y-1">
+                <span class="inline-block text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded-sm bg-amber-700 text-white">
+                  3-Step Recipe
+                </span>
+                <h3 class="text-lg font-bold">How Every Korean Verb &amp; Adjective Conjugates</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400">
+                  Dictionary forms always end in <span class="hangul font-bold">-다</span> (e.g. <span class="hangul">먹다, 가다</span>). Past tense uses the <strong>exact same vowel rule</strong> as present tense—just swap <span class="hangul font-bold">-요</span> for <span class="hangul font-bold">-ㅆ어요</span>!
+                </p>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4">
+                  <div class="text-xs font-mono font-bold uppercase text-stone-500">1. Drop -다</div>
+                  <div class="hangul text-lg font-bold mt-1">먹다 → <span class="text-teal-800 dark:text-teal-300">먹</span></div>
+                  <p class="text-xs text-stone-500 mt-1">What remains is the stem.</p>
+                </div>
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4">
+                  <div class="text-xs font-mono font-bold uppercase text-stone-500">2. Check Last Vowel</div>
+                  <div class="hangul text-lg font-bold mt-1">ㅏ / ㅗ vs. Others vs. 하</div>
+                  <p class="text-xs text-stone-500 mt-1">Pick bright (-아), dark (-어), or 해.</p>
+                </div>
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4">
+                  <div class="text-xs font-mono font-bold uppercase text-stone-500">3. Present or Past</div>
+                  <div class="hangul text-lg font-bold mt-1">먹어요 / <span class="text-emerald-700 dark:text-emerald-400">먹었어요</span></div>
+                  <p class="text-xs text-stone-500 mt-1">Add -요 (now) or -ㅆ어요 (past).</p>
+                </div>
+              </div>
+
+              <!-- 3 Regular Paths Separated Clearly -->
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                <div class="rounded-sm border border-teal-700/40 bg-teal-50/50 dark:bg-teal-950/25 p-4 space-y-2.5">
+                  <div class="text-xs font-mono font-bold uppercase text-teal-800 dark:text-teal-300">
+                    Path A · Vowel ㅏ or ㅗ
+                  </div>
+                  <div class="hangul text-base font-bold">Present: -아요 · Past: -았어요</div>
+                  <div class="text-xs space-y-1 text-stone-700 dark:text-stone-300">
+                    <div class="hangul">앉다 → 앉아요 / 앉았어요</div>
+                    <div class="hangul">보다 → 봐요 / 봤어요 (ㅗ+ㅏ=ㅘ)</div>
+                  </div>
+                  <app-audio-button text="앉아요. 앉았어요." size="sm" />
+                </div>
+
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] p-4 space-y-2.5">
+                  <div class="text-xs font-mono font-bold uppercase text-stone-700 dark:text-stone-300">
+                    Path B · All Other Vowels
+                  </div>
+                  <div class="hangul text-base font-bold">Present: -어요 · Past: -었어요</div>
+                  <div class="text-xs space-y-1 text-stone-700 dark:text-stone-300">
+                    <div class="hangul">먹다 → 먹어요 / 먹었어요</div>
+                    <div class="hangul">마시다 → 마셔요 / 마셨어요</div>
+                  </div>
+                  <app-audio-button text="먹어요. 먹었어요." size="sm" />
+                </div>
+
+                <div class="rounded-sm border border-amber-500/45 bg-amber-50/50 dark:bg-amber-950/25 p-4 space-y-2.5">
+                  <div class="text-xs font-mono font-bold uppercase text-amber-800 dark:text-amber-300">
+                    Path C · 하다 Verbs &amp; Adj
+                  </div>
+                  <div class="hangul text-base font-bold">Present: 해요 · Past: 했어요</div>
+                  <div class="text-xs space-y-1 text-stone-700 dark:text-stone-300">
+                    <div class="hangul">공부하다 → 공부해요 / 공부했어요</div>
+                    <div class="hangul">따뜻하다 → 따뜻해요 / 따뜻했어요</div>
+                  </div>
+                  <app-audio-button text="공부해요. 공부했어요." size="sm" />
+                </div>
+              </div>
+            </section>
+
+            <!-- Irregular Patterns -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+              <div class="space-y-1">
+                <span class="inline-block text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded-sm bg-red-700 text-white">
+                  Watch Out · 4 Common Irregulars
+                </span>
+                <h3 class="text-lg font-bold">Irregular Stems You’ll See in Korean 1A</h3>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3.5 space-y-1">
+                  <div class="font-mono text-xs font-bold text-red-700 dark:text-red-400">1. ㅂ-Irregular (ㅂ → 우)</div>
+                  <p class="text-xs text-stone-600 dark:text-stone-400">Bottom ㅂ becomes 우, forming 워요 / 웠어요.</p>
+                  <div class="hangul font-bold pt-1">춥다 → 추워요 / 추웠어요</div>
+                </div>
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3.5 space-y-1">
+                  <div class="font-mono text-xs font-bold text-red-700 dark:text-red-400">2. ㄷ-Irregular (ㄷ → ㄹ)</div>
+                  <p class="text-xs text-stone-600 dark:text-stone-400">Bottom ㄷ turns into ㄹ before vowels.</p>
+                  <div class="hangul font-bold pt-1">듣다 → 들어요 / 들었어요</div>
+                </div>
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3.5 space-y-1">
+                  <div class="font-mono text-xs font-bold text-red-700 dark:text-red-400">3. ㅡ-Drop (ㅡ disappears)</div>
+                  <p class="text-xs text-stone-600 dark:text-stone-400">ㅡ drops; check the vowel before it (or default ㅓ).</p>
+                  <div class="hangul font-bold pt-1">바쁘다 → 바빠요 · 쓰다 → 써요</div>
+                </div>
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3.5 space-y-1">
+                  <div class="font-mono text-xs font-bold text-red-700 dark:text-red-400">4. 르-Irregular (+ㄹ 라/러)</div>
+                  <p class="text-xs text-stone-600 dark:text-stone-400">ㅡ drops and adds an extra ㄹ before -아요/어요.</p>
+                  <div class="hangul font-bold pt-1">다르다 → 달라요 / 달랐어요</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Interactive Conjugation Explorer -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="font-bold text-base sm:text-lg">Dual Number Systems · Sino-Korean vs. Native Korean</h3>
-                <a
-                  routerLink="/play/numbers"
-                  class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-300 hover:underline"
-                >
-                  Practice in Numbers Lab →
+                <div>
+                  <h3 class="text-lg font-bold">Interactive Conjugation Stepper</h3>
+                  <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">Click any word below to inspect its stem rule, present form, and past form.</p>
+                </div>
+                <a routerLink="/play/conjugation" class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-300 hover:underline">
+                  Practice in Conjugation Forge →
                 </a>
               </div>
 
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Native Korean -->
-                <div class="rounded-sm border border-teal-700/40 bg-teal-50/40 dark:bg-teal-950/20 p-4 space-y-2.5">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-mono font-bold uppercase text-teal-800 dark:text-teal-300">
-                      Native Korean (고유어 수) · 1–99
-                    </span>
-                    <span class="text-[11px] font-mono text-stone-500">Counts · Age · Hours (시)</span>
-                  </div>
-                  <p class="text-xs text-stone-700 dark:text-stone-300">
-                    Mandatory word order: <strong>[Noun] + [Native Number] + [Counter]</strong> (<span class="hangul">빵을 한 개 사요</span>).
-                    <br />
-                    <span class="text-amber-800 dark:text-amber-300 font-semibold">Shortens before counters:</span>
-                    <span class="hangul font-bold ml-1">하나→한, 둘→두, 셋→세, 넷→네, 스물→스무</span>
-                  </p>
-                  <div class="grid grid-cols-4 gap-1.5 text-xs font-mono text-center">
-                    @for (n of nativeShortList; track n.num) {
-                      <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-1.5">
-                        <div class="text-stone-400">{{ n.num }}</div>
-                        <div class="hangul font-bold text-sm">{{ n.ko }}</div>
-                      </div>
-                    }
-                  </div>
-                </div>
-
-                <!-- Sino-Korean -->
-                <div class="rounded-sm border border-amber-500/40 bg-amber-50/40 dark:bg-amber-950/20 p-4 space-y-2.5">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-mono font-bold uppercase text-amber-800 dark:text-amber-300">
-                      Sino-Korean (한자어 수)
-                    </span>
-                    <span class="text-[11px] font-mono text-stone-500">Dates · Floors · Money · Minutes</span>
-                  </div>
-                  <p class="text-xs text-stone-700 dark:text-stone-300">
-                    Used for phone numbers, floors (<span class="hangul">층</span>), dates (<span class="hangul">월/일</span>), pages (<span class="hangul">쪽</span>), bus/room numbers (<span class="hangul">번/호</span>), minutes (<span class="hangul">분</span>), and money (<span class="hangul">원</span>).
-                    <br />
-                    <span class="text-red-700 dark:text-red-400 font-semibold">Irregular months:</span>
-                    <span class="hangul font-bold ml-1">6월 = 유월 · 10월 = 시월</span>
-                  </p>
-                  <div class="grid grid-cols-4 gap-1.5 text-xs font-mono text-center">
-                    @for (n of sinoList; track n.num) {
-                      <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-1.5">
-                        <div class="text-stone-400">{{ n.num }}</div>
-                        <div class="hangul font-bold text-sm">{{ n.ko }}</div>
-                      </div>
-                    }
-                  </div>
-                </div>
+              <div class="flex flex-wrap gap-1.5">
+                @for (demo of conjugationDemos; track demo.dict) {
+                  <button
+                    type="button"
+                    (click)="selectedDemo.set(demo)"
+                    [class]="
+                      selectedDemo().dict === demo.dict
+                        ? 'hangul px-3 py-1.5 rounded-sm text-xs font-bold bg-teal-700 text-white cursor-pointer'
+                        : 'hangul px-3 py-1.5 rounded-sm text-xs font-semibold border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] hover:border-teal-700 cursor-pointer'
+                    "
+                  >
+                    {{ demo.dict }} ({{ demo.meaning }})
+                  </button>
+                }
               </div>
-            </div>
-          </section>
+
+              @if (selectedDemo(); as d) {
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-stretch">
+                  <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3.5 text-center">
+                    <div class="text-[11px] font-mono uppercase text-stone-400">Dictionary</div>
+                    <div class="hangul text-xl font-bold mt-1">{{ d.dict }}</div>
+                  </div>
+                  <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3.5 text-center">
+                    <div class="text-[11px] font-mono uppercase text-amber-700 dark:text-amber-400 font-semibold">{{ d.rule }}</div>
+                    <div class="hangul text-xs font-semibold mt-1.5 text-stone-700 dark:text-stone-300">{{ d.breakdown }}</div>
+                  </div>
+                  <div class="rounded-sm border border-teal-700/40 bg-teal-50/70 dark:bg-teal-950/30 p-3.5 flex items-center justify-between gap-2">
+                    <div>
+                      <div class="text-[11px] font-mono uppercase text-teal-800 dark:text-teal-300">Present</div>
+                      <div class="hangul text-lg font-bold">{{ d.present }}</div>
+                    </div>
+                    <app-audio-button [text]="d.present" size="sm" />
+                  </div>
+                  <div class="rounded-sm border border-emerald-600/40 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 flex items-center justify-between gap-2">
+                    <div>
+                      <div class="text-[11px] font-mono uppercase text-emerald-800 dark:text-emerald-300">Past</div>
+                      <div class="hangul text-lg font-bold">{{ d.past }}</div>
+                    </div>
+                    <app-audio-button [text]="d.past" size="sm" />
+                  </div>
+                </div>
+              }
+            </section>
+          </div>
         }
 
         <!-- =========================================================
-             SECTION 4: LESSONS 7–9
+             TOPIC 3: KEY PARTICLES (ONE CONCEPT PER CARD)
              ========================================================= -->
-        @if (showSection('l7-9')) {
-          <section class="space-y-4">
-            <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
-              Lessons 7 – 9 · Time, Negation (안), 에 vs. 에서 &amp; Past Tense
-            </div>
+        @if (activeTopic() === 'particles') {
+          <div class="space-y-6">
+            <!-- Card 1: 은/는 vs 이/가 + 이/가 아니에요 -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-lg font-bold">1. Topic (<span class="hangul">은/는</span>) vs. Subject (<span class="hangul">이/가</span>)</h3>
+                <span class="text-[11px] font-mono px-2 py-0.5 rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46]">
+                  Lessons 1 &amp; 2
+                </span>
+              </div>
 
-            <!-- Lesson 7: Clock Time Formula + NO-에 Exception Strip -->
-            <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-4">
-              <h3 class="font-bold text-base sm:text-lg">Lesson 7 · Dates, Time Particle (에) &amp; Telling Time</h3>
-
-              <!-- Visual Clock Formula -->
-              <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4 space-y-3">
-                <div class="text-xs font-mono font-bold uppercase text-stone-500 dark:text-stone-400">
-                  Exact Clock Time Formula
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="rounded-sm border border-teal-700/40 bg-teal-50/40 dark:bg-teal-950/20 p-4 space-y-2">
+                  <div class="font-bold text-teal-800 dark:text-teal-300">은 / 는 — "As for..." (Topic / Contrast)</div>
+                  <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
+                    Sets the headline or introduces yourself ("As for me..."), or contrasts two things.
+                  </p>
+                  <div class="flex items-center justify-between gap-2 rounded-xs bg-[#fdfbf7] dark:bg-[#131518] p-2.5 border border-[#d6d0c4] dark:border-[#343b46]">
+                    <div>
+                      <div class="hangul font-bold">저는 회사원이에요.</div>
+                      <div class="text-xs text-stone-500">As for me, I am an office worker.</div>
+                    </div>
+                    <app-audio-button text="저는 회사원이에요." size="sm" />
+                  </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2 text-sm font-bold">
-                  <span class="px-3 py-1.5 rounded-sm bg-teal-700 text-white hangul">[Native Number] + 시 (hour)</span>
-                  <span class="font-mono text-stone-400">+</span>
-                  <span class="px-3 py-1.5 rounded-sm bg-amber-700 text-white hangul">[Sino Number] + 분 (minute)</span>
-                  <span class="font-mono text-stone-400">=</span>
-                  <span class="hangul text-base text-stone-900 dark:text-stone-100">일곱 시 삼십 분이에요 (7:30)</span>
-                  <app-audio-button text="일곱 시 삼십 분이에요." size="sm" />
+
+                <div class="rounded-sm border border-amber-500/45 bg-amber-50/40 dark:bg-amber-950/20 p-4 space-y-2">
+                  <div class="font-bold text-amber-800 dark:text-amber-300">이 / 가 — Specific Subject &amp; Negation</div>
+                  <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
+                    Always pairs with question words (<span class="hangul font-semibold">뭐, 누구</span>), <span class="hangul font-semibold">있다/없다</span>, and <span class="hangul font-semibold">아니에요</span> ("is not").
+                  </p>
+                  <div class="flex items-center justify-between gap-2 rounded-xs bg-[#fdfbf7] dark:bg-[#131518] p-2.5 border border-[#d6d0c4] dark:border-[#343b46]">
+                    <div>
+                      <div class="hangul font-bold">동생이 아니에요. 이름이 뭐예요?</div>
+                      <div class="text-xs text-stone-500">Not my sibling. What is your name?</div>
+                    </div>
+                    <app-audio-button text="동생이 아니에요. 이름이 뭐예요?" size="sm" />
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Card 2: Object Marker + Connecting Nouns -->
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
+                <h3 class="text-base font-bold">2. Direct Object (<span class="hangul">을 / 를</span>)</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400">
+                  Attaches to whatever noun receives an action (what you eat, read, or watch).
+                </p>
+                <div class="space-y-2 text-xs sm:text-sm">
+                  <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] p-3 border border-[#d6d0c4] dark:border-[#343b46] flex items-center justify-between">
+                    <div>
+                      <div class="hangul font-bold">책을 읽어요 · 영화를 봐요</div>
+                      <div class="text-stone-500 text-xs">I read a book · I watch a movie</div>
+                    </div>
+                    <app-audio-button text="책을 읽어요. 영화를 봐요." size="sm" />
+                  </div>
+                  <p class="text-xs text-stone-500 dark:text-stone-400">
+                    Speech tip: <span class="hangul font-semibold">무엇을</span> ("what") shortens to <span class="hangul font-bold">뭘 / 뭐</span>. Questions rise <span class="font-mono">[↗]</span>; statements fall <span class="font-mono">[↘]</span>.
+                  </p>
                 </div>
               </div>
 
-              <!-- Time Particle 에 + Exception Strip -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
-                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] p-3.5 space-y-1.5">
-                  <div class="font-bold">Time Particle <span class="hangul text-teal-800 dark:text-teal-300">-에</span></div>
-                  <p class="text-stone-600 dark:text-stone-400">
-                    Marks <em>when</em> something happens: <span class="hangul font-semibold">주말에 만나요</span> (on the weekend), <span class="hangul font-semibold">일곱 시에 먹어요</span> (at 7 o'clock).
-                  </p>
+              <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
+                <h3 class="text-base font-bold">3. "And / With" (<span class="hangul">하고 · 와 / 과</span>)</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400">
+                  In everyday speech, <span class="hangul font-bold text-teal-800 dark:text-teal-300">하고</span> works after <strong>every</strong> noun (vowel or consonant)! Written style uses <span class="hangul font-bold">와</span> (vowel) / <span class="hangul font-bold">과</span> (consonant).
+                </p>
+                <div class="rounded-sm bg-[#f4f1ea] dark:bg-[#131518] p-3 border border-[#d6d0c4] dark:border-[#343b46] flex items-center justify-between text-xs sm:text-sm">
+                  <div>
+                    <div class="hangul font-bold">빵하고 우유 · 친구들하고 같이 먹어요.</div>
+                    <div class="text-stone-500 text-xs">Bread and milk · Eat together with friends.</div>
+                  </div>
+                  <app-audio-button text="친구들하고 같이 먹어요." size="sm" />
                 </div>
-                <div class="rounded-sm border border-red-400/50 bg-red-50/60 dark:bg-red-950/25 p-3.5 space-y-1.5">
-                  <div class="font-bold text-red-800 dark:text-red-300">Exception: NEVER add -에 after these 5 words!</div>
-                  <div class="hangul font-bold text-base text-red-900 dark:text-red-200">
+              </div>
+            </section>
+
+            <!-- Card 3: 에 vs 에서 + No-에 Time Exception -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-lg font-bold">4. Location &amp; Time Contrast: <span class="hangul">에</span> vs. <span class="hangul">에서</span></h3>
+                <span class="text-[11px] font-mono px-2 py-0.5 rounded-sm bg-[#f4f1ea] dark:bg-[#131518] border border-[#d6d0c4] dark:border-[#343b46]">
+                  Lessons 5, 7 &amp; 9
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="rounded-sm border border-teal-700/40 bg-teal-50/40 dark:bg-teal-950/25 p-4 flex items-center justify-between gap-3">
+                  <div class="space-y-1">
+                    <div class="font-bold text-teal-800 dark:text-teal-300">에 — Destination, Static Place, or Time</div>
+                    <div class="text-xs text-stone-600 dark:text-stone-400">Used with: <span class="hangul font-semibold">있다, 없다, 가다, 오다</span> &amp; clock/day times.</div>
+                    <div class="hangul font-bold pt-1">주말에 회사에 가요. 집에 있어요.</div>
+                  </div>
+                  <app-audio-button text="주말에 회사에 가요. 집에 있어요." size="sm" />
+                </div>
+
+                <div class="rounded-sm border border-emerald-600/40 bg-emerald-50/40 dark:bg-emerald-950/25 p-4 flex items-center justify-between gap-3">
+                  <div class="space-y-1">
+                    <div class="font-bold text-emerald-800 dark:text-emerald-300">에서 — Where an Action Takes Place ("at / in")</div>
+                    <div class="text-xs text-stone-600 dark:text-stone-400">Used with action verbs: <span class="hangul font-semibold">먹다, 읽다, 공부하다, 일하다</span>.</div>
+                    <div class="hangul font-bold pt-1">도서관에서 책을 읽었어요.</div>
+                  </div>
+                  <app-audio-button text="도서관에서 책을 읽었어요." size="sm" />
+                </div>
+              </div>
+
+              <div class="rounded-sm border border-red-400/50 bg-red-50/60 dark:bg-red-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-mono font-bold uppercase text-red-800 dark:text-red-300">
+                    Golden Exception · Never add -에 after these 5 words:
+                  </div>
+                  <div class="hangul font-bold text-base text-red-900 dark:text-red-200 mt-1">
                     오늘 (today) · 내일 (tomorrow) · 어제 (yesterday) · 지금 (now) · 언제 (when)
                   </div>
                 </div>
+                <app-audio-button text="어제 도서관에서 공부했어요." size="sm" />
               </div>
-            </div>
+            </section>
+          </div>
+        }
 
-            <!-- Lesson 8 & 9: 안 Negation Split + 에 vs 에서 -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <!-- 안 Negation Visual -->
+        <!-- =========================================================
+             TOPIC 4: POINTING, SPACE, REQUESTS & NEGATION
+             ========================================================= -->
+        @if (activeTopic() === 'space') {
+          <div class="space-y-6">
+            <!-- Demonstratives -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+              <div class="space-y-1">
+                <h3 class="text-lg font-bold">1. Pointing Words (<span class="hangul">이 / 그 / 저</span>)</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400">Always put the pointing word directly before the noun.</p>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                <div class="rounded-sm border border-teal-700/40 bg-teal-50/50 dark:bg-teal-950/25 p-4">
+                  <div class="hangul text-2xl font-bold text-teal-800 dark:text-teal-300">이 (this)</div>
+                  <div class="text-xs text-stone-600 dark:text-stone-400 mt-1">Near you (speaker)</div>
+                  <div class="hangul font-bold mt-2">이 책 = this book</div>
+                </div>
+                <div class="rounded-sm border border-amber-500/45 bg-amber-50/50 dark:bg-amber-950/25 p-4">
+                  <div class="hangul text-2xl font-bold text-amber-800 dark:text-amber-300">그 (that)</div>
+                  <div class="text-xs text-stone-600 dark:text-stone-400 mt-1">Near your listener</div>
+                  <div class="hangul font-bold mt-2">그 가방 = that bag</div>
+                </div>
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4">
+                  <div class="hangul text-2xl font-bold">저 (that over there)</div>
+                  <div class="text-xs text-stone-600 dark:text-stone-400 mt-1">Far from both of you</div>
+                  <div class="hangul font-bold mt-2">저 건물 = that building</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Interactive Spatial Position Map -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-lg font-bold">2. Where Something Is (Position Words)</h3>
+                  <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-0.5">
+                    Word order is reversed from English: <strong class="hangul">[Noun] + [Position] + 에 있어요 / 없어요</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                @for (pos of positionWords; track pos.ko) {
+                  <button
+                    type="button"
+                    (click)="selectedPos.set(pos)"
+                    [class]="
+                      selectedPos().ko === pos.ko
+                        ? 'p-3 rounded-sm border border-teal-700 dark:border-teal-400 bg-teal-700 text-white text-left transition cursor-pointer'
+                        : 'p-3 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] hover:border-teal-700 text-left transition cursor-pointer'
+                    "
+                  >
+                    <div class="hangul font-bold text-base">{{ pos.ko }}</div>
+                    <div class="text-xs opacity-85">{{ pos.en }}</div>
+                  </button>
+                }
+              </div>
+
+              @if (selectedPos(); as p) {
+                <div class="rounded-sm border border-teal-700/35 bg-[#f4f1ea] dark:bg-[#131518] p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div class="hangul text-lg font-bold text-teal-800 dark:text-teal-300">{{ p.example }}</div>
+                    <div class="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-0.5">{{ p.exampleEn }}</div>
+                  </div>
+                  <app-audio-button [text]="p.example" size="sm" />
+                </div>
+              }
+            </section>
+
+            <!-- Negation 안 & Polite Requests -(으)세요 -->
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
-                <h3 class="font-bold text-base">Lesson 8 · Short Negation (안) &amp; 하다 Split</h3>
-                <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
-                  Place <span class="hangul font-bold">안</span> directly before the verb or adjective (with a space). For <span class="hangul font-bold">하다</span> verbs, <span class="hangul font-bold">안</span> goes <em>between</em> the noun and <span class="hangul">해요</span>!
+                <h3 class="text-base font-bold">3. Short Negation (<span class="hangul">안</span>) &amp; <span class="hangul">하다</span> Split</h3>
+                <p class="text-sm text-stone-600 dark:text-stone-400">
+                  Put <span class="hangul font-bold">안</span> right before the verb. Watch out for <span class="hangul font-bold">하다</span> verbs: <span class="hangul font-bold">안</span> goes <em>inside</em> between the noun and <span class="hangul">해요</span>!
                 </p>
-                <div class="space-y-2 text-xs">
+                <div class="space-y-2 text-xs sm:text-sm">
                   <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between">
-                    <div>
-                      <span class="font-mono text-stone-400">Standard:</span>
-                      <span class="hangul font-bold ml-1.5 text-sm">안 좋아요 / 안 더워요</span>
-                    </div>
+                    <span><span class="font-mono text-stone-400 mr-1.5">Normal:</span> <span class="hangul font-bold">안 좋아요 · 안 추워요</span></span>
                     <app-audio-button text="안 좋아요" size="sm" />
                   </div>
-                  <div class="rounded-sm border border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/25 p-3 flex items-center justify-between">
-                    <div>
-                      <span class="font-mono text-amber-800 dark:text-amber-300">하다 Split:</span>
-                      <span class="hangul font-bold ml-1.5 text-sm">운동하다 → 운동 <span class="underline">안</span> 해요</span>
-                    </div>
+                  <div class="rounded-sm border border-amber-500/45 bg-amber-50/50 dark:bg-amber-950/25 p-3 flex items-center justify-between">
+                    <span><span class="font-mono text-amber-800 dark:text-amber-300 mr-1.5">하다 Split:</span> <span class="hangul font-bold">운동하다 → 운동 <span class="underline">안</span> 해요</span></span>
                     <app-audio-button text="운동 안 해요" size="sm" />
                   </div>
                 </div>
               </div>
 
-              <!-- 에 vs 에서 Visual Comparison -->
               <div class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-3">
-                <h3 class="font-bold text-base">Lesson 9 · Location Contrast: 에 vs. 에서</h3>
-                <div class="space-y-2 text-xs sm:text-sm">
-                  <div class="rounded-sm border border-teal-700/40 bg-teal-50/50 dark:bg-teal-950/25 p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div class="font-bold text-teal-800 dark:text-teal-300">에 — Static Existence or Destination</div>
-                      <div class="text-xs text-stone-600 dark:text-stone-400">Verbs: <span class="hangul">있다, 없다, 가다, 오다</span></div>
-                      <div class="hangul font-semibold mt-0.5">집에 있어요. / 회사에 가요.</div>
-                    </div>
-                    <app-audio-button text="집에 있어요. 회사에 가요." size="sm" />
-                  </div>
-                  <div class="rounded-sm border border-emerald-600/40 bg-emerald-50/50 dark:bg-emerald-950/25 p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div class="font-bold text-emerald-800 dark:text-emerald-300">에서 — Active Action Location ("at / in")</div>
-                      <div class="text-xs text-stone-600 dark:text-stone-400">Verbs: <span class="hangul">청소하다, 일하다, 읽다, 먹다</span></div>
-                      <div class="hangul font-semibold mt-0.5">도서관에서 책을 읽었어요.</div>
-                    </div>
-                    <app-audio-button text="도서관에서 책을 읽었어요." size="sm" />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Lesson 9.2 Past Tense -->
-              <div class="rounded-sm border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h2 class="text-lg font-bold tracking-tight">Lesson 9.2 · Past Tense (<span class="hangul">-았어요 / -었어요 / 했어요</span>)</h2>
-                  <span class="px-2 py-0.5 rounded-xs bg-amber-700/10 text-amber-800 dark:text-amber-300 text-[11px] font-mono font-bold">
-                    COMPLETED ACTION
-                  </span>
-                </div>
+                <h3 class="text-base font-bold">4. Polite Requests (<span class="hangul">-(으)세요</span>)</h3>
                 <p class="text-sm text-stone-600 dark:text-stone-400">
-                  Follow the exact same vowel harmony as present polite <span class="hangul font-semibold">-아요/-어요</span>, adding the past marker <span class="hangul font-semibold">ㅆ</span> under the syllable before <span class="hangul font-semibold">어요</span>:
+                  Means "Please [do verb]". Attach to the verb stem:
                 </p>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-                  <div class="rounded-sm border border-[#e5dfd4] dark:border-[#2e343d] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div class="font-mono text-[11px] uppercase text-teal-800 dark:text-teal-300 font-bold">ㅏ / ㅗ → -았어요</div>
-                      <div class="hangul font-bold mt-1">가다 → 갔어요</div>
-                      <div class="hangul text-xs text-stone-600 dark:text-stone-400">오다 → 왔어요</div>
-                    </div>
-                    <app-audio-button text="갔어요. 왔어요." size="sm" />
+                <div class="space-y-2 text-xs sm:text-sm">
+                  <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between">
+                    <span>Consonant stem → <span class="hangul font-bold text-teal-800 dark:text-teal-300">-으세요</span> (<span class="hangul">여기 앉으세요</span>)</span>
+                    <app-audio-button text="여기 앉으세요" size="sm" />
                   </div>
-                  <div class="rounded-sm border border-[#e5dfd4] dark:border-[#2e343d] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div class="font-mono text-[11px] uppercase text-amber-800 dark:text-amber-300 font-bold">Other Vowels → -었어요</div>
-                      <div class="hangul font-bold mt-1">먹다 → 먹었어요</div>
-                      <div class="hangul text-xs text-stone-600 dark:text-stone-400">마시다 → 마셨어요</div>
-                    </div>
-                    <app-audio-button text="먹었어요. 마셨어요." size="sm" />
-                  </div>
-                  <div class="rounded-sm border border-[#e5dfd4] dark:border-[#2e343d] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div class="font-mono text-[11px] uppercase text-emerald-800 dark:text-emerald-300 font-bold">하다 → 했어요</div>
-                      <div class="hangul font-bold mt-1">공부하다 → 공부했어요</div>
-                      <div class="hangul text-xs text-stone-600 dark:text-stone-400">운동하다 → 운동했어요</div>
-                    </div>
-                    <app-audio-button text="공부했어요. 운동했어요." size="sm" />
+                  <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-3 flex items-center justify-between">
+                    <span>Vowel stem → <span class="hangul font-bold text-amber-800 dark:text-amber-300">-세요</span> (<span class="hangul">커피 주세요</span>)</span>
+                    <app-audio-button text="커피 주세요" size="sm" />
                   </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
         }
 
         <!-- =========================================================
-             SECTION 5: MASTER CHEAT SHEET (LESSONS 1–9)
+             TOPIC 5: NUMBERS & CLOCK TIME
              ========================================================= -->
-        @if (showSection('cheatsheet')) {
-          <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-4 sm:p-6 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div class="text-[11px] font-mono font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-400">
-                  Quick Reference
+        @if (activeTopic() === 'numbers') {
+          <div class="space-y-6">
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-lg font-bold">Native Korean vs. Sino-Korean Numbers</h3>
+                  <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400 mt-0.5">
+                    Korean uses two number sets depending on what you are counting or measuring.
+                  </p>
                 </div>
-                <h2 class="text-lg font-bold">Lessons 1–9 Master Cheat Sheet</h2>
+                <a routerLink="/play/numbers" class="text-xs font-mono font-semibold text-teal-800 dark:text-teal-300 hover:underline">
+                  Practice in Numbers Lab →
+                </a>
               </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Native -->
+                <div class="rounded-sm border border-teal-700/40 bg-teal-50/40 dark:bg-teal-950/20 p-4 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-mono font-bold uppercase text-teal-800 dark:text-teal-300">
+                      Native Korean (1–99)
+                    </span>
+                    <span class="text-xs font-mono text-stone-500">Items · People · Age · Hours</span>
+                  </div>
+                  <p class="text-xs sm:text-sm text-stone-700 dark:text-stone-300">
+                    Shortens right before a counter: <span class="hangul font-bold text-amber-800 dark:text-amber-300">하나→한, 둘→두, 셋→세, 넷→네, 스물→스무</span>.
+                  </p>
+                  <div class="grid grid-cols-4 gap-1.5 text-xs font-mono text-center">
+                    @for (n of nativeList; track n.num) {
+                      <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2">
+                        <div class="text-stone-400">{{ n.num }}</div>
+                        <div class="hangul font-bold text-sm">{{ n.ko }}</div>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <!-- Sino -->
+                <div class="rounded-sm border border-amber-500/45 bg-amber-50/40 dark:bg-amber-950/20 p-4 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-mono font-bold uppercase text-amber-800 dark:text-amber-300">
+                      Sino-Korean
+                    </span>
+                    <span class="text-xs font-mono text-stone-500">Minutes · Dates · Money · Floors</span>
+                  </div>
+                  <p class="text-xs sm:text-sm text-stone-700 dark:text-stone-300">
+                    Used for <span class="hangul">분, 월/일, 원, 층, 번, 호</span>. Irregular months: <strong class="hangul text-red-700 dark:text-red-400">6월 유월 · 10월 시월</strong>.
+                  </p>
+                  <div class="grid grid-cols-4 gap-1.5 text-xs font-mono text-center">
+                    @for (n of sinoList; track n.num) {
+                      <div class="rounded-xs border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] p-2">
+                        <div class="text-stone-400">{{ n.num }}</div>
+                        <div class="hangul font-bold text-sm">{{ n.ko }}</div>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Clock Time Equation -->
+            <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+              <h3 class="text-lg font-bold">How to Tell Time (<span class="hangul">시</span> = Hour, <span class="hangul">분</span> = Minute)</h3>
+              <p class="text-sm text-stone-600 dark:text-stone-400">
+                Always mix the two systems: <strong>Native</strong> for the hour (<span class="hangul">시</span>) + <strong>Sino</strong> for the minute (<span class="hangul">분</span>).
+              </p>
+
+              <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] p-4 flex flex-wrap items-center gap-2.5 text-sm font-bold">
+                <span class="px-3 py-1.5 rounded-sm bg-teal-700 text-white hangul">[Native] + 시 (hour)</span>
+                <span class="font-mono text-stone-400">+</span>
+                <span class="px-3 py-1.5 rounded-sm bg-amber-700 text-white hangul">[Sino] + 분 (min)</span>
+                <span class="font-mono text-stone-400">=</span>
+                <span class="hangul text-base text-stone-900 dark:text-stone-100">일곱 시 삼십 분 (7:30) · 두 시 십오 분 (2:15)</span>
+                <app-audio-button text="일곱 시 삼십 분이에요." size="sm" />
+              </div>
+            </section>
+          </div>
+        }
+
+        <!-- =========================================================
+             TOPIC 6: SEARCHABLE MASTER CHEAT SHEET
+             ========================================================= -->
+        @if (activeTopic() === 'cheatsheet') {
+          <section class="rounded-md border border-[#d6d0c4] dark:border-[#2e343d] bg-[#fdfbf7] dark:bg-[#1b1f24] p-5 sm:p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-1.5">
+                @for (lf of lessonFilters; track lf.id) {
+                  <button
+                    type="button"
+                    (click)="cheatLessonFilter.set(lf.id)"
+                    [class]="
+                      cheatLessonFilter() === lf.id
+                        ? 'px-3 py-1.5 rounded-sm text-xs font-mono font-bold bg-stone-800 dark:bg-stone-200 text-stone-50 dark:text-stone-900 cursor-pointer'
+                        : 'px-3 py-1.5 rounded-sm text-xs font-mono font-semibold border border-[#d6d0c4] dark:border-[#343b46] text-stone-600 dark:text-stone-300 cursor-pointer'
+                    "
+                  >
+                    {{ lf.label }}
+                  </button>
+                }
+              </div>
+
               <input
                 type="text"
                 [value]="cheatQuery()"
                 (input)="onCheatQuery($event)"
-                placeholder="Filter grammar (e.g. past, 에서, particle)..."
-                class="w-full sm:w-64 rounded-sm border border-[#c8c1b4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-teal-600"
+                placeholder="Search pattern (e.g. past, 에서, object)..."
+                class="w-full sm:w-64 rounded-sm border border-[#c8c1b4] dark:border-[#343b46] bg-[#f4f1ea] dark:bg-[#131518] px-3 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
 
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <!-- Mobile Cards -->
+            <div class="md:hidden space-y-2.5">
+              @for (row of filteredCheatRows(); track row.grammar) {
+                <div class="rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#f4f1ea]/70 dark:bg-[#131518] p-3.5 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="hangul font-bold text-base text-teal-800 dark:text-teal-300">{{ row.grammar }}</span>
+                    <span class="font-mono text-[11px] px-2 py-0.5 rounded-xs border border-[#d6d0c4] dark:border-[#343b46] text-stone-500">{{ row.lesson }}</span>
+                  </div>
+                  <div class="text-xs font-semibold text-stone-800 dark:text-stone-200">{{ row.functionEn }}</div>
+                  <div class="text-xs text-stone-500 dark:text-stone-400">{{ row.rule }}</div>
+                  <div class="pt-1.5 border-t border-[#e5dfd4] dark:border-[#262b33] flex items-center justify-between gap-2">
+                    <div>
+                      <div class="hangul text-sm font-semibold">{{ row.example }}</div>
+                      <div class="text-[11px] text-stone-500">{{ row.exampleEn }}</div>
+                    </div>
+                    <app-audio-button [text]="row.example" size="sm" />
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Desktop Table -->
+            <div class="hidden md:block overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr class="border-b border-[#d6d0c4] dark:border-[#343b46] font-mono text-[11px] uppercase text-stone-500 dark:text-stone-400">
-                    <th class="py-2 pr-3">Lesson</th>
-                    <th class="py-2 pr-3">Grammar</th>
-                    <th class="py-2 pr-3">Rule</th>
-                    <th class="py-2 pr-3">Function</th>
-                    <th class="py-2">Key Example</th>
+                    <th class="py-2.5 pr-3">Lesson</th>
+                    <th class="py-2.5 pr-3">Pattern</th>
+                    <th class="py-2.5 pr-3">How It Works</th>
+                    <th class="py-2.5 pr-3">Meaning</th>
+                    <th class="py-2.5">Example</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[#e5dfd4] dark:divide-[#262b33]">
                   @for (row of filteredCheatRows(); track row.grammar) {
                     <tr class="hover:bg-[#f4f1ea]/60 dark:hover:bg-[#131518]/60">
-                      <td class="py-2.5 pr-3 font-mono text-xs text-stone-500 whitespace-nowrap">{{ row.lesson }}</td>
-                      <td class="py-2.5 pr-3 hangul font-bold text-teal-800 dark:text-teal-300 whitespace-nowrap">{{ row.grammar }}</td>
-                      <td class="py-2.5 pr-3 text-xs text-stone-600 dark:text-stone-400">{{ row.rule }}</td>
-                      <td class="py-2.5 pr-3 text-xs font-medium">{{ row.functionEn }}</td>
-                      <td class="py-2.5">
+                      <td class="py-3 pr-3 font-mono text-xs text-stone-500 whitespace-nowrap">{{ row.lesson }}</td>
+                      <td class="py-3 pr-3 hangul font-bold text-teal-800 dark:text-teal-300 whitespace-nowrap">{{ row.grammar }}</td>
+                      <td class="py-3 pr-3 text-xs text-stone-600 dark:text-stone-400">{{ row.rule }}</td>
+                      <td class="py-3 pr-3 text-xs font-medium">{{ row.functionEn }}</td>
+                      <td class="py-3">
                         <div class="flex items-center justify-between gap-2">
                           <div>
-                            <div class="hangul font-semibold">{{ row.example }}</div>
-                            <div class="text-[11px] text-stone-500">{{ row.exampleEn }}</div>
+                            <div class="hangul font-semibold text-sm">{{ row.example }}</div>
+                            <div class="text-xs text-stone-500">{{ row.exampleEn }}</div>
                           </div>
                           <app-audio-button [text]="row.example" size="sm" />
                         </div>
@@ -873,6 +929,38 @@ interface CheatRow {
             </div>
           </section>
         }
+
+        <!-- Previous / Next Topic Navigation Footer -->
+        <div class="flex items-center justify-between gap-3 pt-2 border-t border-[#d6d0c4] dark:border-[#2c313a]">
+          @if (prevTopic(); as prev) {
+            <button
+              type="button"
+              (click)="selectTopic(prev.id)"
+              class="px-4 py-2.5 rounded-sm border border-[#d6d0c4] dark:border-[#343b46] bg-[#fdfbf7] dark:bg-[#1b1f24] hover:border-teal-700 text-xs sm:text-sm font-semibold transition cursor-pointer"
+            >
+              ← {{ prev.shortTitle }}
+            </button>
+          } @else {
+            <div></div>
+          }
+
+          @if (nextTopic(); as next) {
+            <button
+              type="button"
+              (click)="selectTopic(next.id)"
+              class="px-4 py-2.5 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+            >
+              Next: {{ next.shortTitle }} →
+            </button>
+          } @else {
+            <a
+              routerLink="/"
+              class="px-4 py-2.5 rounded-sm bg-teal-700 hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-semibold transition"
+            >
+              Back to Practice →
+            </a>
+          }
+        </div>
       </main>
     </div>
   `,
@@ -880,18 +968,11 @@ interface CheatRow {
 export class GrammarGuideComponent {
   protected readonly progress = inject(ProgressService);
 
-  protected readonly activeSection = signal<GrammarSectionFilter>('all');
+  protected readonly topics = GRAMMAR_TOPICS;
+  protected readonly activeTopic = signal<GrammarTopicId>('batchim');
   protected readonly batchimInput = signal<string>('회사원');
   protected readonly cheatQuery = signal<string>('');
-
-  protected readonly sectionTabs: { id: GrammarSectionFilter; label: string }[] = [
-    { id: 'all', label: 'All Topics' },
-    { id: 'rules', label: '2 Golden Rules' },
-    { id: 'l1-3', label: 'Lessons 1–3' },
-    { id: 'l4-6', label: 'Lessons 4–6' },
-    { id: 'l7-9', label: 'Lessons 7–9' },
-    { id: 'cheatsheet', label: 'Cheat Sheet' },
-  ];
+  protected readonly cheatLessonFilter = signal<CheatLessonFilter>('all');
 
   protected readonly textSizes = [
     { value: 'sm' as const, label: 'S' },
@@ -900,79 +981,35 @@ export class GrammarGuideComponent {
     { value: 'xl' as const, label: 'XL' },
   ];
 
-  protected readonly batchimSamples = ['회사원', '친구', '책', '영화', '이름', '커피', '동생', '수업'];
-
-  protected readonly conjugationDemos: ConjugationDemo[] = [
-    { dict: '가다', meaning: 'go', stem: '가', rule: 'Bright ㅏ merge', ruleType: 'bright', present: '가요', past: '갔어요', breakdown: '가 + 아요 → 가요' },
-    { dict: '보다', meaning: 'see', stem: '보', rule: 'Bright ㅗ + ㅏ', ruleType: 'bright', present: '봐요', past: '봤어요', breakdown: '보 + 아요 → 봐요' },
-    { dict: '먹다', meaning: 'eat', stem: '먹', rule: 'Other vowel ㅓ', ruleType: 'dark', present: '먹어요', past: '먹었어요', breakdown: '먹 + 어요 → 먹어요' },
-    { dict: '읽다', meaning: 'read', stem: '읽', rule: 'Other vowel ㅣ', ruleType: 'dark', present: '읽어요', past: '읽었어요', breakdown: '읽 + 어요 → 읽어요' },
-    { dict: '공부하다', meaning: 'study', stem: '공부하', rule: '하다 → 해요', ruleType: 'hada', present: '공부해요', past: '공부했어요', breakdown: '하 + 여요 → 해요' },
-    { dict: '춥다', meaning: 'cold', stem: '춥', rule: 'ㅂ-irregular', ruleType: 'bieup', present: '추워요', past: '추웠어요', breakdown: '춥 → 추우 + 어요 → 추워요' },
-    { dict: '덥다', meaning: 'hot', stem: '덥', rule: 'ㅂ-irregular', ruleType: 'bieup', present: '더워요', past: '더웠어요', breakdown: '덥 → 더우 + 어요 → 더워요' },
-    { dict: '마시다', meaning: 'drink', stem: '마시', rule: 'Vowel ㅣ + ㅓ', ruleType: 'dark', present: '마셔요', past: '마셨어요', breakdown: '마시 + 어요 → 마셔요' },
+  protected readonly lessonFilters: { id: CheatLessonFilter; label: string }[] = [
+    { id: 'all', label: 'All Lessons' },
+    { id: 'L1-3', label: 'L1–3' },
+    { id: 'L4-6', label: 'L4–6' },
+    { id: 'L7-9', label: 'L7–9' },
   ];
 
-  protected readonly selectedDemo = signal<ConjugationDemo>(this.conjugationDemos[0]);
+  protected readonly batchimSamples = BATCHIM_SAMPLES;
+  protected readonly batchimRuleRows = BATCHIM_RULE_ROWS;
+  protected readonly conjugationDemos = CONJUGATION_DEMOS;
+  protected readonly selectedDemo = signal<ConjugationDemo>(CONJUGATION_DEMOS[0]);
+  protected readonly positionWords = POSITION_WORDS;
+  protected readonly selectedPos = signal<PositionWord>(POSITION_WORDS[0]);
+  protected readonly nativeList = NATIVE_NUMBERS;
+  protected readonly sinoList = SINO_NUMBERS;
 
-  protected readonly positionWords: PositionWord[] = [
-    { ko: '위', en: 'on / above', example: '책이 책상 위에 있어요.', exampleEn: 'The book is on the desk.' },
-    { ko: '아래 / 밑', en: 'under / below', example: '가방이 의자 밑에 있어요.', exampleEn: 'The bag is under the chair.' },
-    { ko: '앞', en: 'in front of', example: '학생이 의자 앞에 있어요.', exampleEn: 'The student is in front of the chair.' },
-    { ko: '뒤', en: 'behind', example: '나무가 집 뒤에 있어요.', exampleEn: 'The tree is behind the house.' },
-    { ko: '옆', en: 'next to / beside', example: '가방이 책상 옆에 있어요.', exampleEn: 'The bag is next to the desk.' },
-    { ko: '사이', en: 'between', example: '책상이 의자 사이에 있어요.', exampleEn: 'The desk is between the chairs.' },
-    { ko: '안', en: 'inside', example: '펜이 가방 안에 있어요.', exampleEn: 'The pen is inside the bag.' },
-    { ko: '밖', en: 'outside', example: '고양이가 집 밖에 있어요.', exampleEn: 'The cat is outside the house.' },
-    { ko: '오른쪽', en: 'right side', example: '컴퓨터가 오른쪽에 있어요.', exampleEn: 'The computer is on the right.' },
-    { ko: '왼쪽', en: 'left side', example: '의자가 왼쪽에 있어요.', exampleEn: 'The chair is on the left.' },
-  ];
+  protected readonly currentTopicMeta = computed(
+    () => this.topics.find((t) => t.id === this.activeTopic()) ?? this.topics[0]
+  );
 
-  protected readonly selectedPos = signal<PositionWord>(this.positionWords[0]);
+  protected readonly prevTopic = computed(() => {
+    const idx = this.topics.findIndex((t) => t.id === this.activeTopic());
+    return idx > 0 ? this.topics[idx - 1] : null;
+  });
 
-  protected readonly nativeShortList = [
-    { num: '1', ko: '하나 (한)' },
-    { num: '2', ko: '둘 (두)' },
-    { num: '3', ko: '셋 (세)' },
-    { num: '4', ko: '넷 (네)' },
-    { num: '5', ko: '다섯' },
-    { num: '6', ko: '여섯' },
-    { num: '7', ko: '일곱' },
-    { num: '8', ko: '여덟' },
-    { num: '9', ko: '아홉' },
-    { num: '10', ko: '열' },
-    { num: '20', ko: '스물 (스무)' },
-    { num: '30', ko: '서른' },
-  ];
-
-  protected readonly sinoList = [
-    { num: '0', ko: '영 / 공' },
-    { num: '1', ko: '일' },
-    { num: '2', ko: '이' },
-    { num: '3', ko: '삼' },
-    { num: '4', ko: '사' },
-    { num: '5', ko: '오' },
-    { num: '6', ko: '육' },
-    { num: '7', ko: '칠' },
-    { num: '8', ko: '팔' },
-    { num: '9', ko: '구' },
-    { num: '10', ko: '십' },
-    { num: '100/1k', ko: '백 / 천' },
-  ];
-
-  protected readonly cheatRows: CheatRow[] = [
-    { lesson: 'L1', grammar: '이에요 / 예요', rule: 'Consonant 이에요 / Vowel 예요', functionEn: 'Noun predicate ("am/is/are")', example: '회사원이에요. 친구예요.', exampleEn: 'I am an office worker. A friend.' },
-    { lesson: 'L1', grammar: '은 / 는', rule: 'Consonant 은 / Vowel 는', functionEn: 'Topic marker', example: '저는 안나예요.', exampleEn: 'As for me, I am Anna.' },
-    { lesson: 'L2', grammar: '이 / 가', rule: 'Consonant 이 / Vowel 가', functionEn: 'Subject marker', example: '이름이 뭐예요?', exampleEn: 'What is your name?' },
-    { lesson: 'L2', grammar: '이/가 아니에요', rule: 'Consonant 이 / Vowel 가 + 아니에요', functionEn: 'Noun negation ("is not")', example: '동생이 아니에요.', exampleEn: 'Not my younger sibling.' },
-    { lesson: 'L4', grammar: '을 / 를', rule: 'Consonant 을 / Vowel 를', functionEn: 'Direct object marker', example: '책을 읽어요.', exampleEn: 'I read a book.' },
-    { lesson: 'L5/9', grammar: '에 / 에서', rule: '에 (place, time, goal) / 에서 (action)', functionEn: 'Location & time markers', example: '주말에 집에서 청소해요.', exampleEn: 'I clean at home on the weekend.' },
-    { lesson: 'L5', grammar: '하고 (와/과)', rule: 'Noun + 하고', functionEn: '"and" / "with [someone]"', example: '친구들하고 같이 먹어요.', exampleEn: 'I eat together with friends.' },
-    { lesson: 'L8', grammar: '안 + V/Adj', rule: '안 + verb (or N 안 해요)', functionEn: 'Negation ("not")', example: '안 좋아요. 운동 안 해요.', exampleEn: 'Not good. I don’t exercise.' },
-    { lesson: 'L4', grammar: '-아요 / -어요', rule: 'ㅏ/ㅗ → -아요, else → -어요, 해요', functionEn: 'Polite present tense', example: '오늘 친구 만나요.', exampleEn: 'I meet a friend today.' },
-    { lesson: 'L9', grammar: '-았어요 / -었어요', rule: 'ㅏ/ㅗ → -았어요, else → -었어요, 했어요', functionEn: 'Polite past tense', example: '어제 책을 읽었어요.', exampleEn: 'I read a book yesterday.' },
-    { lesson: 'L6', grammar: '-(으)세요', rule: 'Consonant -으세요 / Vowel -세요', functionEn: 'Polite request / command', example: '여기 앉으세요. 주세요.', exampleEn: 'Please sit here. Please give me.' },
-  ];
+  protected readonly nextTopic = computed(() => {
+    const idx = this.topics.findIndex((t) => t.id === this.activeTopic());
+    return idx >= 0 && idx < this.topics.length - 1 ? this.topics[idx + 1] : null;
+  });
 
   protected readonly batchimInfo = computed(() => {
     const clean = this.batchimInput().trim().replace(/[.,?!'"()]+$/g, '');
@@ -995,21 +1032,26 @@ export class GrammarGuideComponent {
 
   protected readonly filteredCheatRows = computed(() => {
     const q = this.cheatQuery().trim().toLowerCase();
-    if (!q) return this.cheatRows;
-    return this.cheatRows.filter(
-      (r) =>
+    const lf = this.cheatLessonFilter();
+    return CHEAT_ROWS.filter((r) => {
+      if (lf !== 'all' && r.group !== lf) return false;
+      if (!q) return true;
+      return (
         r.grammar.toLowerCase().includes(q) ||
         r.rule.toLowerCase().includes(q) ||
         r.functionEn.toLowerCase().includes(q) ||
         r.example.toLowerCase().includes(q) ||
         r.exampleEn.toLowerCase().includes(q) ||
         r.lesson.toLowerCase().includes(q)
-    );
+      );
+    });
   });
 
-  showSection(section: Exclude<GrammarSectionFilter, 'all'>): boolean {
-    const current = this.activeSection();
-    return current === 'all' || current === section;
+  selectTopic(id: GrammarTopicId): void {
+    this.activeTopic.set(id);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   onBatchimInput(event: Event): void {

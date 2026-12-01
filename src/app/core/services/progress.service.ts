@@ -8,6 +8,7 @@ import {
   SessionFilter,
   StatusSubFilter,
   TextSizeOption,
+  VerbDisplayForm,
   WordProgress,
 } from '../models/progress.model';
 import { VocabEntry } from '../models/vocab.model';
@@ -25,7 +26,34 @@ const DEFAULT_SETTINGS: AppSettings = {
   textSize: 'md',
   sessionCardCount: 15,
   randomnessMode: 'balanced',
+  verbDisplayForm: 'basic',
 };
+
+/**
+ * Returns the primary Korean display string for a vocab entry given the user's preferred verb/adjective tense form.
+ */
+export function getPreferredKoreanText(entry: VocabEntry, form: VerbDisplayForm): string {
+  if (form === 'present' && entry.presentPolite) {
+    return entry.presentPolite;
+  }
+  if (form === 'past' && entry.pastPolite) {
+    return entry.pastPolite;
+  }
+  return entry.korean;
+}
+
+/**
+ * Returns the clean Korean speech/write target for a vocab entry given the user's preferred verb/adjective tense form.
+ */
+export function getPreferredSpeechText(entry: VocabEntry, form: VerbDisplayForm): string {
+  if (form === 'present' && entry.presentPolite) {
+    return entry.presentPolite;
+  }
+  if (form === 'past' && entry.pastPolite) {
+    return entry.pastPolite;
+  }
+  return entry.baseKorean || entry.korean;
+}
 
 const TEXT_SIZE_PX: Record<TextSizeOption, string> = {
   sm: '14px',
@@ -198,7 +226,10 @@ export class ProgressService {
 
   readonly recentlyMissedCount = computed(() => {
     const map = this.progressMap();
-    return Object.values(map).filter((p) => p.wrongCount > 0 && p.streak === 0).length;
+    return this.vocabData.entries().filter((e) => {
+      const p = map[e.id];
+      return p && p.wrongCount > 0 && p.streak === 0;
+    }).length;
   });
 
   constructor() {
@@ -316,6 +347,18 @@ export class ProgressService {
     this.settings.update((s) => ({ ...s, randomnessMode }));
   }
 
+  setVerbDisplayForm(verbDisplayForm: VerbDisplayForm): void {
+    this.settings.update((s) => ({ ...s, verbDisplayForm }));
+  }
+
+  preferredKorean(entry: VocabEntry): string {
+    return getPreferredKoreanText(entry, this.settings().verbDisplayForm);
+  }
+
+  preferredSpeechText(entry: VocabEntry): string {
+    return getPreferredSpeechText(entry, this.settings().verbDisplayForm);
+  }
+
   resetProgress(): void {
     this.progressMap.set({});
   }
@@ -365,7 +408,52 @@ export class ProgressService {
   private loadSettings(): AppSettings {
     try {
       const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-      return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<AppSettings>) } : DEFAULT_SETTINGS;
+      if (!raw) return DEFAULT_SETTINGS;
+      const parsed = JSON.parse(raw) as Partial<AppSettings>;
+      return {
+        theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : DEFAULT_SETTINGS.theme,
+        showRomanization:
+          typeof parsed.showRomanization === 'boolean'
+            ? parsed.showRomanization
+            : DEFAULT_SETTINGS.showRomanization,
+        autoPlayAudio:
+          typeof parsed.autoPlayAudio === 'boolean' ? parsed.autoPlayAudio : DEFAULT_SETTINGS.autoPlayAudio,
+        audioReadMode:
+          parsed.audioReadMode === 'word' ||
+          parsed.audioReadMode === 'sentence' ||
+          parsed.audioReadMode === 'both'
+            ? parsed.audioReadMode
+            : DEFAULT_SETTINGS.audioReadMode,
+        sentenceMeaningHelp:
+          typeof parsed.sentenceMeaningHelp === 'boolean'
+            ? parsed.sentenceMeaningHelp
+            : DEFAULT_SETTINGS.sentenceMeaningHelp,
+        textSize:
+          parsed.textSize === 'sm' ||
+          parsed.textSize === 'md' ||
+          parsed.textSize === 'lg' ||
+          parsed.textSize === 'xl'
+            ? parsed.textSize
+            : DEFAULT_SETTINGS.textSize,
+        sessionCardCount:
+          typeof parsed.sessionCardCount === 'number' &&
+          Number.isFinite(parsed.sessionCardCount) &&
+          parsed.sessionCardCount >= 0
+            ? parsed.sessionCardCount
+            : DEFAULT_SETTINGS.sessionCardCount,
+        randomnessMode:
+          parsed.randomnessMode === 'adaptive' ||
+          parsed.randomnessMode === 'balanced' ||
+          parsed.randomnessMode === 'pure'
+            ? parsed.randomnessMode
+            : DEFAULT_SETTINGS.randomnessMode,
+        verbDisplayForm:
+          parsed.verbDisplayForm === 'basic' ||
+          parsed.verbDisplayForm === 'present' ||
+          parsed.verbDisplayForm === 'past'
+            ? parsed.verbDisplayForm
+            : DEFAULT_SETTINGS.verbDisplayForm,
+      };
     } catch {
       return DEFAULT_SETTINGS;
     }

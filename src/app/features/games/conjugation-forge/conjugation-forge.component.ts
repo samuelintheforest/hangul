@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { SessionSummaryData } from '../../../core/models/game.model';
 import { ConjugationAnalysis, VocabEntry } from '../../../core/models/vocab.model';
 import { KoreanNlpService } from '../../../core/services/korean-nlp.service';
@@ -236,7 +236,7 @@ interface ConjugationQuestion {
     </div>
   `,
 })
-export class ConjugationForgeComponent {
+export class ConjugationForgeComponent implements OnDestroy {
   private readonly vocabData = inject(VocabDataService);
   protected readonly progress = inject(ProgressService);
   private readonly nlp = inject(KoreanNlpService);
@@ -279,6 +279,10 @@ export class ConjugationForgeComponent {
         this.startRound();
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.speech.stop();
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -326,9 +330,17 @@ export class ConjugationForgeComponent {
   }
 
   setInputStyle(style: InputStyle): void {
+    if (style === this.inputStyle()) return;
+    const wasAnswered = this.answered();
     this.inputStyle.set(style);
+    if (wasAnswered) {
+      this.nextQuestion();
+      return;
+    }
     this.selectedAnswer.set(null);
-    this.writeInput()?.reset();
+    this.gradeCorrect.set(null);
+    this.showHint.set(false);
+    this.writeInput()?.reset(style === 'typing');
   }
 
   startRound(onlyIds?: string[]): void {
