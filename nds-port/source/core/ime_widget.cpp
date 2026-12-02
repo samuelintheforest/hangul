@@ -47,11 +47,38 @@ Rect hintRect(int y0) { return Rect{3, static_cast<int16_t>(y0 + 95), 62, 21}; }
 Rect spaceRect(int y0) { return Rect{68, static_cast<int16_t>(y0 + 95), 112, 21}; }
 Rect checkRect(int y0) { return Rect{183, static_cast<int16_t>(y0 + 95), 70, 21}; }
 
+constexpr int kKeyShift = 26;
+constexpr int kKeyBksp = 27;
+constexpr int kKeyHint = 28;
+constexpr int kKeySpace = 29;
+constexpr int kKeyCheck = 30;
+constexpr uint8_t kPressFlashFrames = 7; // ~115ms at 60 FPS (cleanly inside 16-frame post-input redraw window)
+
+int hitTestKey(int x, int y, int yOrigin, bool allowHint) {
+  for (int i = 0; i < 10; ++i) {
+    if (row0Rect(i, yOrigin).contains(x, y)) return i;
+  }
+  for (int i = 0; i < 9; ++i) {
+    if (row1Rect(i, yOrigin).contains(x, y)) return 10 + i;
+  }
+  for (int i = 0; i < 7; ++i) {
+    if (row2Rect(i, yOrigin).contains(x, y)) return 19 + i;
+  }
+  if (shiftRect(yOrigin).contains(x, y)) return kKeyShift;
+  if (bkspRect(yOrigin).contains(x, y)) return kKeyBksp;
+  if (allowHint && hintRect(yOrigin).contains(x, y)) return kKeyHint;
+  if (spaceRect(yOrigin).contains(x, y)) return kKeySpace;
+  if (checkRect(yOrigin).contains(x, y)) return kKeyCheck;
+  return -1;
+}
+
 } // namespace
 
 void HangulImeWidget::reset() {
   ime_.clear();
   shift_ = false;
+  pressedKeyId_ = -1;
+  pressedFlashFrames_ = 0;
 }
 
 void HangulImeWidget::setExpected(std::string_view expected, const std::vector<std::string>& variants) {
@@ -69,7 +96,39 @@ ImeWidgetResult HangulImeWidget::update(const InputState& in,
                                         bool allowHint,
                                         bool allowTypoTolerance) {
   ImeWidgetResult res{};
-  if (disabled || !in.touchDown) return res;
+  if (disabled) {
+    pressedKeyId_ = -1;
+    pressedFlashFrames_ = 0;
+    return res;
+  }
+
+  // Track visual press highlight across held stylus + short post-tap flash
+  if (in.touchDown) {
+    int hit = hitTestKey(in.touchX, in.touchY, yOrigin, allowHint);
+    if (hit >= 0) {
+      pressedKeyId_ = hit;
+      pressedFlashFrames_ = kPressFlashFrames;
+    }
+  } else if (in.touchHeld) {
+    int hit = hitTestKey(in.touchX, in.touchY, yOrigin, allowHint);
+    if (hit >= 0 && hit == pressedKeyId_) {
+      if (pressedFlashFrames_ < 2) pressedFlashFrames_ = 2;
+    } else if (pressedFlashFrames_ > 0) {
+      pressedFlashFrames_--;
+      if (pressedFlashFrames_ == 0) pressedKeyId_ = -1;
+    } else {
+      pressedKeyId_ = -1;
+    }
+  } else {
+    if (pressedFlashFrames_ > 0) {
+      pressedFlashFrames_--;
+      if (pressedFlashFrames_ == 0) pressedKeyId_ = -1;
+    } else {
+      pressedKeyId_ = -1;
+    }
+  }
+
+  if (!in.touchDown) return res;
 
   for (int i = 0; i < 10; ++i) {
     if (row0Rect(i, yOrigin).contains(in.touchX, in.touchY)) {
@@ -179,34 +238,67 @@ void HangulImeWidget::draw(Canvas2D& c,
     c.clearClipRect();
   }
 
+  // Active key press highlight color (vivid sky blue pops crisply against the B&W keyboard)
+  const uint16_t hiBg = pal.barKnown;
+  const uint16_t hiBorder = pal.barKnown;
+  const uint16_t hiFg = pal.white;
+  auto isPressed = [&](int keyId) -> bool {
+    return !disabled && pressedKeyId_ == keyId && pressedFlashFrames_ > 0;
+  };
+
   // Row 0
   for (int i = 0; i < 10; ++i) {
+    bool pr = isPressed(i);
     c.drawButton(row0Rect(i, yOrigin), shift_ ? kRow0[i].shiftLbl : kRow0[i].normalLbl,
-                 pal.surface, pal.border, pal.text, FontSize::Small12);
+                 pr ? hiBg : pal.surface, pr ? hiBorder : pal.border,
+                 pr ? hiFg : pal.text, FontSize::Small12);
   }
   // Row 1
   for (int i = 0; i < 9; ++i) {
+    bool pr = isPressed(10 + i);
     c.drawButton(row1Rect(i, yOrigin), kRow1[i].normalLbl,
-                 pal.surface, pal.border, pal.text, FontSize::Small12);
+                 pr ? hiBg : pal.surface, pr ? hiBorder : pal.border,
+                 pr ? hiFg : pal.text, FontSize::Small12);
   }
   // Row 2
   for (int i = 0; i < 7; ++i) {
+    bool pr = isPressed(19 + i);
     c.drawButton(row2Rect(i, yOrigin), kRow2[i].normalLbl,
-                 pal.surface, pal.border, pal.text, FontSize::Small12);
+                 pr ? hiBg : pal.surface, pr ? hiBorder : pal.border,
+                 pr ? hiFg : pal.text, FontSize::Small12);
   }
 
   // Controls
-  c.drawButton(shiftRect(yOrigin), "SHF", shift_ ? pal.amber : pal.surfaceAlt, pal.border,
-               shift_ ? pal.darkInk : pal.text, FontSize::Small12);
-  c.drawButton(bkspRect(yOrigin), "DEL", pal.surfaceAlt, pal.border, pal.text, FontSize::Small12);
+  bool prShift = isPressed(kKeyShift);
+  c.drawButton(shiftRect(yOrigin), "SHF",
+               prShift ? hiBg : (shift_ ? pal.amber : pal.surfaceAlt),
+               prShift ? hiBorder : pal.border,
+               prShift ? hiFg : (shift_ ? pal.darkInk : pal.text), FontSize::Small12);
+
+  bool prBksp = isPressed(kKeyBksp);
+  c.drawButton(bkspRect(yOrigin), "DEL",
+               prBksp ? hiBg : pal.surfaceAlt, prBksp ? hiBorder : pal.border,
+               prBksp ? hiFg : pal.text, FontSize::Small12);
+
   if (allowHint) {
-    c.drawButton(hintRect(yOrigin), "+Char", pal.amberBg, pal.amber, pal.amber, FontSize::Small12);
+    bool prHint = isPressed(kKeyHint);
+    c.drawButton(hintRect(yOrigin), "+Char",
+                 prHint ? hiBg : pal.amberBg, prHint ? hiBorder : pal.amber,
+                 prHint ? hiFg : pal.amber, FontSize::Small12);
   } else {
     c.drawButton(hintRect(yOrigin), "Blind", pal.surfaceAlt, pal.border, pal.textMuted, FontSize::Small12);
   }
-  c.drawButton(spaceRect(yOrigin), "Space", pal.surface, pal.border, pal.textMuted, FontSize::Small12);
-  c.drawButton(checkRect(yOrigin), submitLabel, disabled ? pal.surfaceAlt : pal.teal, pal.teal,
-               disabled ? pal.textMuted : pal.white, FontSize::Small12);
+
+  bool prSpace = isPressed(kKeySpace);
+  c.drawButton(spaceRect(yOrigin), "Space",
+               prSpace ? hiBg : pal.surface, prSpace ? hiBorder : pal.border,
+               prSpace ? hiFg : pal.textMuted, FontSize::Small12);
+
+  bool prCheck = isPressed(kKeyCheck);
+  c.drawButton(checkRect(yOrigin), submitLabel,
+               disabled ? pal.surfaceAlt : (prCheck ? hiBg : pal.teal),
+               disabled ? pal.border : (prCheck ? hiBorder : pal.teal),
+               disabled ? pal.textMuted : (prCheck ? hiFg : pal.white), FontSize::Small12);
 }
 
 } // namespace hangu

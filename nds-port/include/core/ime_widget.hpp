@@ -55,6 +55,8 @@ private:
   std::string expected_;
   std::vector<std::string> variants_;
   bool shift_ = false;
+  int pressedKeyId_ = -1;
+  uint8_t pressedFlashFrames_ = 0;
 };
 
 } // namespace hangu
