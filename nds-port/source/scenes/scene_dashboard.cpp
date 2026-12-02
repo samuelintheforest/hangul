@@ -11,6 +11,53 @@ enum class DashTab : uint8_t { Play = 0, Deck = 1, Trouble = 2, Settings = 3 };
 constexpr uint32_t kKeyL = 1u << 9;
 constexpr uint32_t kKeyR = 1u << 8;
 
+// Crisp 5x7 (3x7 for '1') pixel-aligned digits + '%' so 0%..100% sit dead-center inside the r=16 ring
+// with zero glyph clipping and generous padding from the ring stroke.
+void drawRingPercent(Canvas2D& c, int cx, int cy, int pct, uint16_t color) {
+  struct MiniGlyph { uint8_t w; uint8_t rows[7]; };
+  static constexpr MiniGlyph kGlyphs[11] = {
+      {5, {0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110}}, // 0
+      {3, {0b010,   0b110,   0b010,   0b010,   0b010,   0b010,   0b111}},   // 1
+      {5, {0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111}}, // 2
+      {5, {0b01110, 0b10001, 0b00001, 0b00110, 0b00001, 0b10001, 0b01110}}, // 3
+      {5, {0b10010, 0b10010, 0b10010, 0b11111, 0b00010, 0b00010, 0b00010}}, // 4
+      {5, {0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110}}, // 5
+      {5, {0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110}}, // 6
+      {5, {0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000}}, // 7
+      {5, {0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110}}, // 8
+      {5, {0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b10001, 0b01110}}, // 9
+      {5, {0b11000, 0b11001, 0b00010, 0b00100, 0b01000, 0b10011, 0b00011}}, // %
+  };
+
+  char buf[8];
+  std::snprintf(buf, sizeof(buf), "%d%%", pct);
+
+  int totalW = 0;
+  for (const char* p = buf; *p; ++p) {
+    int idx = (*p == '%') ? 10 : (*p - '0');
+    if (idx < 0 || idx > 10) continue;
+    if (totalW > 0) totalW += 1;
+    totalW += kGlyphs[idx].w;
+  }
+
+  int curX = cx - (totalW / 2);
+  int topY = cy - 3; // 7px tall: rows [cy-3 .. cy+3], exact vertical center = cy
+  for (const char* p = buf; *p; ++p) {
+    int idx = (*p == '%') ? 10 : (*p - '0');
+    if (idx < 0 || idx > 10) continue;
+    const auto& g = kGlyphs[idx];
+    for (int r = 0; r < 7; ++r) {
+      uint8_t bits = g.rows[r];
+      for (int col = 0; col < g.w; ++col) {
+        if (bits & (1u << (g.w - 1 - col))) {
+          c.fillRect(curX + col, topY + r, 1, 1, color);
+        }
+      }
+    }
+    curX += g.w + 1;
+  }
+}
+
 class DashboardScene final : public Scene {
 public:
   void onEnter(AppContext& ctx) override {
@@ -228,10 +275,9 @@ public:
                   total.mastered, total.known, total.familiar, total.fresh);
     top.drawTextClipped(12, 45, 188, vBuf, pal.textMuted, FontSize::Small12);
 
-    // Compact percentage ring on right of ALL card
-    top.drawRing(226, 44, 16, 3, total.percentage(), pal.emerald, pal.surfaceAlt);
-    std::snprintf(vBuf, sizeof(vBuf), "%d%%", total.percentage());
-    top.drawTextCentered(Rect{206, 38, 40, 12}, vBuf, pal.text, FontSize::Small12);
+    // Compact percentage ring on right of ALL card (r=16, thickness=2 -> 28px clear inner diameter)
+    top.drawRing(226, 44, 16, 2, total.percentage(), pal.emerald, pal.surfaceAlt);
+    drawRingPercent(top, 226, 44, total.percentage(), pal.text);
 
     // Thicker 9px 4-state ALL progress bar at bottom of ALL card (keeps vivid 4 colors)
     top.strokeRect(11, 62, 234, 11, pal.border);

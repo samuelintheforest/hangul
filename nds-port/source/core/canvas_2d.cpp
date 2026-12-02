@@ -150,7 +150,7 @@ void Canvas2D::drawRing(int cx, int cy, int radius, int thickness, int percent,
   for (int dy = -radius; dy <= radius; ++dy) {
     for (int dx = -radius; dx <= radius; ++dx) {
       int d2 = dx * dx + dy * dy;
-      if (d2 >= rIn2 && d2 <= rOut2) {
+      if (d2 >= rIn2 && d2 < rOut2) {
         bool fill = (p >= 100) || (p > 0 && angleDeg10(dx, dy) <= maxDeg10);
         putPixel(cx + dx, cy + dy, fill ? fg : bg);
       }
@@ -296,7 +296,9 @@ int Canvas2D::drawTextClipped(int x, int y, int maxW, std::string_view utf8, uin
 void Canvas2D::drawTextCentered(const Rect& r, std::string_view utf8, uint16_t color, FontSize size) {
   int innerW = std::max(4, r.w - 4);
   int oldX0 = clipX0_, oldY0 = clipY0_, oldX1 = clipX1_, oldY1 = clipY1_;
-  setClipRect(Rect{r.x + 1, r.y + 1, std::max(0, r.w - 2), std::max(0, r.h - 2)});
+  int padX = (r.w >= 16) ? 1 : 0;
+  int padY = (r.h >= 16) ? 1 : 0;
+  setClipRect(Rect{r.x + padX, r.y + padY, std::max(0, r.w - 2 * padX), std::max(0, r.h - 2 * padY)});
 
   FontSize useSize = size;
   int w = font_.measureWidth(utf8, useSize);
