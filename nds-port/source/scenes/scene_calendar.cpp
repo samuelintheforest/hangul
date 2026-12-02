@@ -235,7 +235,7 @@ public:
     }
     bot.clear(pal.canvas);
     bot.drawButton(Rect{4, 4, 24, 20}, "←", pal.surface, pal.border, pal.text);
-    static constexpr const char* kT[3] = {"1.Calendar", "2.Drag&Drp", "3.Quiz"};
+    static constexpr const char* kT[3] = {"Calendar", "Drag&Drop", "Quiz"};
     for (int i = 0; i < 3; ++i) {
       bool act = static_cast<int>(tab_) == i;
       bot.drawButton(Rect{static_cast<int16_t>(30 + i * 74), 4, 72, 20}, kT[i],

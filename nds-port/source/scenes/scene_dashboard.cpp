@@ -260,7 +260,7 @@ public:
     if (tab_ == DashTab::Play) {
       struct Btn { Rect r; const char* title; const char* sub; uint16_t accent; };
       Btn btns[8] = {
-          {{4, 30, 122, 36}, "01 Learn Mode", "Pick→Write + SRS", pal.teal},
+          {{4, 30, 122, 36}, "01 Learn Mode", "Pick→Write · SRS", pal.teal},
           {{130, 30, 122, 36}, "02 Sentences", "Practice · Tiles", pal.emerald},
           {{4, 70, 122, 36}, "03 Conjugation", "Practice · 아/어요", pal.amber},
           {{130, 70, 122, 36}, "04 Numbers Lab", "Practice · Count", pal.teal},

@@ -323,7 +323,7 @@ public:
     }
     bot.clear(pal.canvas);
     bot.drawButton(Rect{4, 4, 24, 20}, "←", pal.surface, pal.border, pal.text);
-    static constexpr const char* kTabs[3] = {"1.Explore", "2.Spot 3D", "3.Place"};
+    static constexpr const char* kTabs[3] = {"Explore", "Spot 3D", "Place"};
     for (int i = 0; i < 3; ++i) {
       bool act = static_cast<int>(tab_) == i;
       bot.drawButton(Rect{static_cast<int16_t>(30 + i * 62), 4, 60, 20}, kTabs[i],
