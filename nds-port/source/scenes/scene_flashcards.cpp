@@ -185,7 +185,7 @@ public:
 
     bot.drawButton(Rect{16, 36, 224, 58}, flipped_ ? "Flip Back to Front (A)" : "Reveal Answer (A)",
                    pal.surface, pal.teal, pal.teal, FontSize::Large16);
-    bot.drawButton(Rect{8, 114, 116, 56}, "← Still Learning", pal.amberBg, pal.amber, pal.amber);
+    bot.drawButton(Rect{8, 114, 116, 56}, "← Still Learning", pal.redBg, pal.red, pal.red);
     bot.drawButton(Rect{132, 114, 116, 56}, "Know It →", pal.emeraldBg, pal.emerald, pal.emerald);
   }
 

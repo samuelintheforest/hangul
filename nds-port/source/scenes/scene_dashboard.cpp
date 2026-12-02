@@ -276,7 +276,7 @@ public:
     top.drawTextClipped(12, 45, 188, vBuf, pal.textMuted, FontSize::Small12);
 
     // Compact percentage ring on right of ALL card (r=16, thickness=2 -> 28px clear inner diameter)
-    top.drawRing(226, 44, 16, 2, total.percentage(), pal.emerald, pal.surfaceAlt);
+    top.drawRing(226, 44, 16, 2, total.percentage(), pal.teal, pal.surfaceAlt);
     drawRingPercent(top, 226, 44, total.percentage(), pal.text);
 
     // Thicker 9px 4-state ALL progress bar at bottom of ALL card (keeps vivid 4 colors)
@@ -329,9 +329,9 @@ public:
     bot.drawButton(Rect{66, 4, 58, 20}, "Deck", tab_ == DashTab::Deck ? pal.teal : pal.surface,
                    pal.border, tab_ == DashTab::Deck ? pal.white : pal.text);
     bot.drawButton(Rect{128, 4, 66, 20}, trLbl,
-                   tab_ == DashTab::Trouble ? pal.red : (lCount > 0 ? pal.redBg : pal.surface),
-                   lCount > 0 ? pal.red : pal.border,
-                   tab_ == DashTab::Trouble ? pal.white : (lCount > 0 ? pal.red : pal.text));
+                   tab_ == DashTab::Trouble ? pal.teal : (lCount > 0 ? pal.surfaceAlt : pal.surface),
+                   lCount > 0 ? pal.borderStrong : pal.border,
+                   tab_ == DashTab::Trouble ? pal.white : pal.text);
     bot.drawButton(Rect{198, 4, 54, 20}, "Set", tab_ == DashTab::Settings ? pal.teal : pal.surface,
                    pal.border, tab_ == DashTab::Settings ? pal.white : pal.text);
 
@@ -339,13 +339,13 @@ public:
       struct Btn { Rect r; const char* title; const char* sub; uint16_t accent; };
       Btn btns[8] = {
           {{4, 30, 122, 36}, "01 Learn Mode", "Pick→Write · SRS", pal.teal},
-          {{130, 30, 122, 36}, "02 Sentences", "Practice · Tiles", pal.emerald},
+          {{130, 30, 122, 36}, "02 Sentences", "Practice · Tiles", pal.teal},
           {{4, 70, 122, 36}, "03 Conjugation", "Practice · 아/어요", pal.amber},
           {{130, 70, 122, 36}, "04 Numbers Lab", "Practice · Count", pal.teal},
           {{4, 110, 122, 36}, "05 Flashcards", "Practice · Flip", pal.amber},
           {{130, 110, 122, 36}, "06 3D Space", "Practice · 3D", pal.teal},
           {{4, 150, 122, 36}, "07 Calendar", "Practice · Dates", pal.amber},
-          {{130, 150, 122, 36}, "08 Grammar", "6-Topic Guide", pal.emerald},
+          {{130, 150, 122, 36}, "08 Grammar", "6-Topic Guide", pal.teal},
       };
       for (int i = 0; i < 8; ++i) {
         const auto& b = btns[i];
@@ -383,7 +383,7 @@ public:
       auto leeches = ctx.progress.leechEntries(ctx.vocab.entries());
       if (leeches.empty()) {
         bot.drawCard(Rect{10, 48, 236, 72}, pal.surface, pal.border);
-        bot.drawTextCentered(Rect{14, 62, 228, 18}, "No Trouble Words Yet!", pal.emerald, FontSize::Large16);
+        bot.drawTextCentered(Rect{14, 62, 228, 18}, "No Trouble Words Yet!", pal.text, FontSize::Large16);
         bot.drawTextCentered(Rect{14, 88, 228, 18}, "Words with 5+ lapses appear here.", pal.textMuted, FontSize::Small12);
         return;
       }
@@ -397,7 +397,7 @@ public:
         bot.drawTextClipped(8, y + 4, 120, ctx.progress.preferredKorean(*e), pal.text, FontSize::Small12);
         char info[32];
         std::snprintf(info, sizeof(info), "L:%u %.1fs", wp.lapses, wp.avgResponseMs / 1000.0f);
-        bot.drawTextClipped(132, y + 4, 64, info, pal.red, FontSize::Small12);
+        bot.drawTextClipped(132, y + 4, 64, info, pal.textMuted, FontSize::Small12);
         bot.drawButton(Rect{204, static_cast<int16_t>(y), 48, 20}, "Clear", pal.surfaceAlt, pal.border, pal.text);
       }
 

@@ -255,7 +255,7 @@ public:
       // Clickable 7-column Korean Weekday Header (y=50..66)
       for (int i = 0; i < 7; ++i) {
         Rect wr{static_cast<int16_t>(4 + i * 35), 50, 34, 16};
-        uint16_t col = i == 0 ? pal.red : (i == 6 ? pal.teal : pal.text);
+        uint16_t col = (i == 0 || i == 6) ? pal.textMuted : pal.text;
         bot.drawButton(wr, kWeekdays[i].stem, pal.surfaceAlt, pal.border, col);
       }
 
@@ -267,10 +267,9 @@ public:
         int col = slot % 7;
         int row = slot / 7;
         Rect cr{static_cast<int16_t>(4 + col * 35), static_cast<int16_t>(68 + row * 20), 34, 19};
-        uint16_t bg = pal.surface, fg = (col == 0 ? pal.red : (col == 6 ? pal.teal : pal.text));
+        uint16_t bg = pal.surface, fg = (col == 0 || col == 6) ? pal.textMuted : pal.text;
         if (d == day_) { bg = pal.teal; fg = pal.white; }
-        else if (d == day_ - 1) { bg = pal.amberBg; fg = pal.amber; }
-        else if (d == day_ + 1) { bg = pal.emeraldBg; fg = pal.emerald; }
+        else if (d == day_ - 1 || d == day_ + 1) { bg = pal.surfaceAlt; fg = pal.text; }
         char db[8];
         std::snprintf(db, sizeof(db), "%d", d);
         bot.drawButton(cr, db, bg, pal.border, fg);

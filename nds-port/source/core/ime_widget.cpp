@@ -198,7 +198,7 @@ void HangulImeWidget::draw(Canvas2D& c,
   // Controls
   c.drawButton(shiftRect(yOrigin), "SHF", shift_ ? pal.amber : pal.surfaceAlt, pal.border,
                shift_ ? pal.darkInk : pal.text, FontSize::Small12);
-  c.drawButton(bkspRect(yOrigin), "DEL", pal.surfaceAlt, pal.border, pal.red, FontSize::Small12);
+  c.drawButton(bkspRect(yOrigin), "DEL", pal.surfaceAlt, pal.border, pal.text, FontSize::Small12);
   if (allowHint) {
     c.drawButton(hintRect(yOrigin), "+Char", pal.amberBg, pal.amber, pal.amber, FontSize::Small12);
   } else {

@@ -254,11 +254,11 @@ public:
     // Sub-header: Category · Mastery State + 4-step gate pips
     std::string meta = card.target->category + " · " + getMasteryStateLabel(wp);
     if (wp.isLeech) meta += " [!]";
-    top.drawTextClipped(8, 25, 184, meta, wp.isLeech ? pal.red : pal.textMuted, FontSize::Small12);
+    top.drawTextClipped(8, 25, 184, meta, wp.isLeech ? pal.text : pal.textMuted, FontSize::Small12);
 
     for (int step = 0; step < 4; ++step) {
       bool filled = (wp.masteryState >= step && (step > 0 || wp.seenCount > 0));
-      uint16_t col = filled ? (step == 3 ? pal.emerald : pal.teal) : pal.surfaceAlt;
+      uint16_t col = filled ? pal.teal : pal.surfaceAlt;
       top.fillRect(198 + step * 13, 28, 10, 6, col);
     }
 
@@ -290,7 +290,7 @@ public:
       const char* modeLbl = card.stateAtBuild == 3
                                 ? "SRS REVIEW (Write Korean)"
                                 : (card.blindRecall ? "BLIND RECALL (No Hints)" : "WRITE KOREAN");
-      top.drawTextClipped(12, 43, 230, modeLbl, card.stateAtBuild == 3 ? pal.emerald : pal.amber, FontSize::Small12);
+      top.drawTextClipped(12, 43, 230, modeLbl, card.stateAtBuild == 3 ? pal.teal : pal.amber, FontSize::Small12);
       std::vector<StyledTextLine> pLines;
       auto testL = top.wrapLines(card.target->english, 228, FontSize::Large16);
       bool useLarge = (testL.size() <= 2) && !(wp.isLeech && !answered_);
@@ -384,10 +384,8 @@ public:
                               : (card.stateAtBuild == 3
                                      ? "SRS · WRITE"
                                      : (card.blindRecall ? "BLIND · WRITE" : "WRITE · EN→KR"));
-    uint16_t tagBg = card.promptType == PromptType::Pick
-                         ? pal.teal
-                         : (card.stateAtBuild == 3 ? pal.emerald : pal.amber);
-    uint16_t tagFg = card.promptType == PromptType::Pick || card.stateAtBuild == 3 ? pal.white : pal.darkInk;
+    uint16_t tagBg = (card.promptType == PromptType::Pick || card.stateAtBuild == 3) ? pal.teal : pal.amber;
+    uint16_t tagFg = (card.promptType == PromptType::Pick || card.stateAtBuild == 3) ? pal.white : pal.darkInk;
     bot.drawButton(Rect{36, 4, 116, 20}, modeTag, tagBg, tagBg, tagFg);
 
     char bBuf[32];

@@ -53,10 +53,10 @@ inline ThemePalette getPalette(bool dark) {
         rgb555(36, 36, 36),    // primary accent tinted bg
         rgb555(208, 208, 208), // secondary accent (silver)
         rgb555(32, 32, 32),    // secondary accent tinted bg
-        rgb555(255, 255, 255), // positive accent (white)
-        rgb555(40, 40, 40),    // positive accent tinted bg
-        rgb555(184, 184, 184), // alert accent (light gray)
-        rgb555(28, 28, 28),    // alert accent tinted bg
+        rgb555(52, 211, 153),  // emerald: answer-correct green
+        rgb555(12, 48, 34),    // emeraldBg: answer-correct dark green fill
+        rgb555(248, 113, 113), // red: answer-wrong coral red
+        rgb555(64, 18, 20),    // redBg: answer-wrong dark red fill
         rgb555(0, 0, 0),       // inverted ink on solid primary/positive/alert buttons
         rgb555(0, 0, 0),       // inverted ink on solid secondary buttons
         rgb555(52, 211, 153),  // barMastered: Emerald (State 3)
@@ -78,10 +78,10 @@ inline ThemePalette getPalette(bool dark) {
       rgb555(228, 228, 228), // primary accent tinted bg
       rgb555(56, 56, 56),    // secondary accent (dark gray)
       rgb555(232, 232, 232), // secondary accent tinted bg
-      rgb555(0, 0, 0),       // positive accent (black)
-      rgb555(228, 228, 228), // positive accent tinted bg
-      rgb555(72, 72, 72),    // alert accent (charcoal)
-      rgb555(236, 236, 236), // alert accent tinted bg
+      rgb555(4, 120, 87),    // emerald: answer-correct deep green
+      rgb555(212, 248, 232), // emeraldBg: answer-correct soft mint tint
+      rgb555(185, 28, 28),   // red: answer-wrong crimson red
+      rgb555(254, 226, 226), // redBg: answer-wrong soft blush tint
       rgb555(255, 255, 255), // inverted ink on solid primary/positive/alert buttons
       rgb555(255, 255, 255), // inverted ink on solid secondary buttons
       rgb555(4, 120, 87),    // barMastered: Deep Emerald (State 3)
