@@ -48,7 +48,10 @@ inline uint8_t auxSpiTransferLast(uint8_t byte) {
   REG_AUXSPICNT = kAuxSpiLast;
   REG_AUXSPIDATA = byte;
   auxSpiWaitBusy();
-  return REG_AUXSPIDATA;
+  uint8_t val = REG_AUXSPIDATA;
+  // Explicitly de-assert AUXSPI CS between commands so emulators (DeSmuME) always reset command state
+  REG_AUXSPICNT = 0;
+  return val;
 }
 
 inline void auxSpiFinish() {
@@ -178,10 +181,10 @@ bool CartSave::initAndLoad(ProgressService& progress, uint32_t* outSeq) {
 
   // Check if an existing valid Hangu save already exists in Flash (24-bit) or EEPROM (16-bit)
   std::vector<uint8_t> buf;
-  if (tryReadSaveWithMode(CartSaveMode::FlashEraseProg, buf)) {
+  if (tryReadSaveWithMode(CartSaveMode::FlashPageWrite, buf)) {
     uint32_t seq = 0;
     if (progress.deserializeSave(buf.data(), buf.size(), &seq)) {
-      mode_ = CartSaveMode::FlashEraseProg;
+      mode_ = CartSaveMode::FlashPageWrite;
       if (outSeq) *outSeq = seq;
       return true;
     }
