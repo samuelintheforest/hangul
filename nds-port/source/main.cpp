@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
 
   uint16_t* mainGfx = bgGetGfxPtr(bgMain);
   uint16_t* subGfx = bgGetGfxPtr(bgSub);
-  const uint16_t bootBg = hangu::rgb555(19, 21, 24);
+  const uint16_t bootBg = hangu::rgb555(0, 0, 0);
   clearVramBg(mainGfx, bootBg);
   clearVramBg(subGfx, bootBg);
 

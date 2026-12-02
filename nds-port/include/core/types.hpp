@@ -31,48 +31,63 @@ struct ThemePalette {
   uint16_t redBg;
   uint16_t white;
   uint16_t darkInk;
+  // Preserved 4-state mastery indicator bar colors
+  uint16_t barMastered;
+  uint16_t barKnown;
+  uint16_t barFamiliar;
+  uint16_t barNew;
 };
 
 inline ThemePalette getPalette(bool dark) {
   if (dark) {
+    // Monochrome Black & White UI (Dark) + 4-color mastery indicator bars
     return ThemePalette{
-        rgb555(19, 21, 24),    // canvas #131518
-        rgb555(27, 31, 36),    // surface #1b1f24
-        rgb555(34, 39, 46),    // surfaceAlt #22272e
-        rgb555(46, 52, 61),    // border #2e343d
-        rgb555(68, 76, 88),    // borderStrong
-        rgb555(245, 244, 240), // text
-        rgb555(156, 163, 175), // textMuted
-        rgb555(45, 212, 191),  // teal #2dd4bf
-        rgb555(19, 54, 52),    // tealBg
-        rgb555(251, 191, 36),  // amber
-        rgb555(66, 42, 12),    // amberBg
-        rgb555(52, 211, 153),  // emerald
-        rgb555(14, 56, 40),    // emeraldBg
-        rgb555(248, 113, 113), // red
-        rgb555(72, 22, 24),    // redBg
-        rgb555(255, 255, 255),
-        rgb555(19, 21, 24),
+        rgb555(0, 0, 0),       // canvas #000000
+        rgb555(16, 16, 16),    // surface #101010
+        rgb555(40, 40, 40),    // surfaceAlt #282828
+        rgb555(72, 72, 72),    // border #484848
+        rgb555(136, 136, 136), // borderStrong #888888
+        rgb555(255, 255, 255), // text #ffffff
+        rgb555(152, 152, 152), // textMuted #989898
+        rgb555(248, 248, 248), // primary accent (white)
+        rgb555(36, 36, 36),    // primary accent tinted bg
+        rgb555(208, 208, 208), // secondary accent (silver)
+        rgb555(32, 32, 32),    // secondary accent tinted bg
+        rgb555(255, 255, 255), // positive accent (white)
+        rgb555(40, 40, 40),    // positive accent tinted bg
+        rgb555(184, 184, 184), // alert accent (light gray)
+        rgb555(28, 28, 28),    // alert accent tinted bg
+        rgb555(0, 0, 0),       // inverted ink on solid primary/positive/alert buttons
+        rgb555(0, 0, 0),       // inverted ink on solid secondary buttons
+        rgb555(52, 211, 153),  // barMastered: Emerald (State 3)
+        rgb555(56, 189, 248),  // barKnown: Sky Blue (State 2)
+        rgb555(251, 191, 36),  // barFamiliar: Amber (State 1)
+        rgb555(40, 40, 40),    // barNew: Neutral dark track (State 0)
     };
   }
+  // Monochrome White & Black UI (Light) + 4-color mastery indicator bars
   return ThemePalette{
-      rgb555(244, 241, 234), // canvas #f4f1ea
-      rgb555(253, 251, 247), // surface #fdfbf7
-      rgb555(235, 230, 220), // surfaceAlt #ebe6dc
-      rgb555(214, 208, 196), // border #d6d0c4
-      rgb555(184, 176, 162), // borderStrong
-      rgb555(28, 25, 23),    // text #1c1917
-      rgb555(108, 102, 94),  // textMuted
-      rgb555(15, 118, 110),  // teal #0f766e
-      rgb555(225, 244, 241), // tealBg
-      rgb555(180, 83, 9),    // amber #b45309
-      rgb555(254, 243, 199), // amberBg
-      rgb555(4, 120, 87),    // emerald
-      rgb555(209, 250, 229), // emeraldBg
-      rgb555(185, 28, 28),   // red
-      rgb555(254, 226, 226), // redBg
-      rgb555(255, 255, 255),
-      rgb555(28, 25, 23),
+      rgb555(240, 240, 240), // canvas #f0f0f0
+      rgb555(255, 255, 255), // surface #ffffff
+      rgb555(224, 224, 224), // surfaceAlt #e0e0e0
+      rgb555(176, 176, 176), // border #b0b0b0
+      rgb555(96, 96, 96),    // borderStrong #606060
+      rgb555(0, 0, 0),       // text #000000
+      rgb555(104, 104, 104), // textMuted #686868
+      rgb555(16, 16, 16),    // primary accent (black)
+      rgb555(228, 228, 228), // primary accent tinted bg
+      rgb555(56, 56, 56),    // secondary accent (dark gray)
+      rgb555(232, 232, 232), // secondary accent tinted bg
+      rgb555(0, 0, 0),       // positive accent (black)
+      rgb555(228, 228, 228), // positive accent tinted bg
+      rgb555(72, 72, 72),    // alert accent (charcoal)
+      rgb555(236, 236, 236), // alert accent tinted bg
+      rgb555(255, 255, 255), // inverted ink on solid primary/positive/alert buttons
+      rgb555(255, 255, 255), // inverted ink on solid secondary buttons
+      rgb555(4, 120, 87),    // barMastered: Deep Emerald (State 3)
+      rgb555(2, 132, 199),   // barKnown: Sky Blue (State 2)
+      rgb555(180, 83, 9),    // barFamiliar: Deep Amber (State 1)
+      rgb555(216, 216, 216), // barNew: Neutral light track (State 0)
   };
 }
 

@@ -215,12 +215,6 @@ public:
     }
     auto others = ctx.progress.computeStats(otherPtrs, nowSec);
 
-    // Distinct 4-state bar colors so every state pops clearly at a glance:
-    // State 3 Learned = Emerald (green), State 2 Known = Sky Blue, State 1 Familiar = Amber, State 0 New = Track bg
-    const uint16_t colKnown = ctx.progress.settings().darkTheme
-                                  ? rgb555(56, 189, 248)
-                                  : rgb555(2, 132, 199);
-
     // Compact ALL Mastery Card (y=25..77, height 53px) with thick 9px 4-state bar
     top.drawCard(Rect{6, 25, 244, 53}, pal.surface, pal.border);
     top.drawText(12, 29, "ALL", pal.teal, FontSize::Small12);
@@ -229,27 +223,21 @@ public:
     std::snprintf(vBuf, sizeof(vBuf), "%d/%d Learned", total.mastered, total.total);
     top.drawText(40, 29, vBuf, pal.text, FontSize::Small12);
 
-    // Color-coded 4-state counts matching the 4 progress bar colors
-    int sx = 12;
-    std::snprintf(vBuf, sizeof(vBuf), "L:%d ", total.mastered);
-    sx += top.drawText(sx, 45, vBuf, pal.emerald, FontSize::Small12);
-    std::snprintf(vBuf, sizeof(vBuf), "K:%d ", total.known);
-    sx += top.drawText(sx, 45, vBuf, colKnown, FontSize::Small12);
-    std::snprintf(vBuf, sizeof(vBuf), "F:%d ", total.familiar);
-    sx += top.drawText(sx, 45, vBuf, pal.amber, FontSize::Small12);
-    std::snprintf(vBuf, sizeof(vBuf), "N:%d", total.fresh);
-    top.drawTextClipped(sx, 45, 200 - sx, vBuf, pal.textMuted, FontSize::Small12);
+    // Monochrome 4-state summary counts above the 4-color mastery bar
+    std::snprintf(vBuf, sizeof(vBuf), "L:%d K:%d F:%d N:%d",
+                  total.mastered, total.known, total.familiar, total.fresh);
+    top.drawTextClipped(12, 45, 188, vBuf, pal.textMuted, FontSize::Small12);
 
     // Compact percentage ring on right of ALL card
     top.drawRing(226, 44, 16, 3, total.percentage(), pal.emerald, pal.surfaceAlt);
     std::snprintf(vBuf, sizeof(vBuf), "%d%%", total.percentage());
     top.drawTextCentered(Rect{206, 38, 40, 12}, vBuf, pal.text, FontSize::Small12);
 
-    // Thicker 9px 4-state ALL progress bar at bottom of ALL card
+    // Thicker 9px 4-state ALL progress bar at bottom of ALL card (keeps vivid 4 colors)
     top.strokeRect(11, 62, 234, 11, pal.border);
     top.drawMasteryBar(12, 63, 232, 9,
                        total.mastered, total.known, total.familiar, total.total,
-                       pal.emerald, colKnown, pal.amber, pal.surfaceAlt);
+                       pal.barMastered, pal.barKnown, pal.barFamiliar, pal.barNew);
 
     // 5 Slim Subcategory Rows (y=81..164, 5 x 15px cards with 2px gap)
     struct RowStat { const char* lbl; CategoryStats st; };
@@ -266,7 +254,7 @@ public:
       top.drawTextClipped(10, y + 2, 72, rows[i].lbl, pal.text, FontSize::Small12);
       top.drawMasteryBar(84, y + 5, 112, 5,
                          rows[i].st.mastered, rows[i].st.known, rows[i].st.familiar, rows[i].st.total,
-                         pal.emerald, colKnown, pal.amber, pal.surfaceAlt);
+                         pal.barMastered, pal.barKnown, pal.barFamiliar, pal.barNew);
       std::snprintf(vBuf, sizeof(vBuf), "%d/%d", rows[i].st.mastered, rows[i].st.total);
       int nw = ctx.font.measureWidth(vBuf, FontSize::Small12);
       top.drawText(246 - nw, y + 2, vBuf, pal.textMuted, FontSize::Small12);

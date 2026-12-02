@@ -12,7 +12,7 @@
 namespace hangu {
 
 Canvas2D::Canvas2D(FontEngine& font) : font_(font) {
-  clear(rgb555(19, 21, 24));
+  clear(rgb555(0, 0, 0));
 }
 
 void Canvas2D::clear(uint16_t color) {
