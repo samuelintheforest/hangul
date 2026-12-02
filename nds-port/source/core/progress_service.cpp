@@ -12,6 +12,8 @@ namespace {
 constexpr uint32_t kSaveMagic = 0x56534E48u; // "HNSV"
 constexpr uint16_t kSaveVersionV1 = 1;
 constexpr uint16_t kSaveVersionV2 = 2;
+constexpr uint16_t kSaveVersionV3 = 3;
+constexpr uint16_t kMaxSaveRecords = 1024;
 
 uint32_t currentEpochSec(uint32_t provided) {
   if (provided != 0) return provided;
@@ -36,6 +38,16 @@ struct SaveHeader {
   uint16_t recordCount;
   uint32_t checksum;
   AppSettings settings;
+};
+
+struct SaveHeaderV3 {
+  uint32_t magic;
+  uint16_t version;
+  uint16_t recordCount;
+  uint32_t checksum;
+  uint32_t saveSeq;
+  AppSettings settings;
+  SessionFilter filter;
 };
 
 struct WordProgressV1 {
@@ -216,63 +228,156 @@ LearnAttemptOutcome applyLearnAttempt(const WordProgress& existingIn, const Lear
   return out;
 }
 
-void ProgressService::loadSave(const char* path) {
-  std::FILE* f = std::fopen(path, "rb");
-  if (!f) return;
+bool ProgressService::peekSaveHeader(const uint8_t* data, size_t len, size_t* outTotalBytes, uint32_t* outSaveSeq) {
+  if (!data || len < sizeof(SaveHeader)) return false;
+  uint32_t magic = 0;
+  uint16_t version = 0;
+  uint16_t recordCount = 0;
+  std::memcpy(&magic, data, 4);
+  std::memcpy(&version, data + 4, 2);
+  std::memcpy(&recordCount, data + 6, 2);
+  if (magic != kSaveMagic || recordCount > kMaxSaveRecords) return false;
 
-  SaveHeader hdr{};
-  if (std::fread(&hdr, sizeof(hdr), 1, f) != 1 || hdr.magic != kSaveMagic) {
-    std::fclose(f);
-    return;
+  if (version == kSaveVersionV3) {
+    if (len < sizeof(SaveHeaderV3)) return false;
+    SaveHeaderV3 hdr{};
+    std::memcpy(&hdr, data, sizeof(hdr));
+    if (outTotalBytes) *outTotalBytes = sizeof(SaveHeaderV3) + static_cast<size_t>(recordCount) * sizeof(WordProgress);
+    if (outSaveSeq) *outSaveSeq = hdr.saveSeq;
+    return true;
   }
+  if (version == kSaveVersionV2) {
+    if (outTotalBytes) *outTotalBytes = sizeof(SaveHeader) + static_cast<size_t>(recordCount) * sizeof(WordProgress);
+    if (outSaveSeq) *outSaveSeq = 0;
+    return true;
+  }
+  if (version == kSaveVersionV1) {
+    if (outTotalBytes) *outTotalBytes = sizeof(SaveHeader) + static_cast<size_t>(recordCount) * sizeof(WordProgressV1);
+    if (outSaveSeq) *outSaveSeq = 0;
+    return true;
+  }
+  return false;
+}
 
-  if (hdr.version == kSaveVersionV2) {
-    std::vector<WordProgress> records(hdr.recordCount);
-    if (hdr.recordCount > 0 &&
-        std::fread(records.data(), sizeof(WordProgress), hdr.recordCount, f) != hdr.recordCount) {
-      std::fclose(f);
-      return;
-    }
-    std::fclose(f);
+std::vector<uint8_t> ProgressService::serializeSave() const {
+  std::vector<WordProgress> records;
+  records.reserve(map_.size());
+  for (const auto& [_, wp] : map_) {
+    records.push_back(wp);
+  }
+  std::sort(records.begin(), records.end(),
+            [](const WordProgress& a, const WordProgress& b) { return a.idHash < b.idHash; });
 
-    uint32_t expected = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
-    if (!records.empty()) {
-      expected ^= crc32(reinterpret_cast<const uint8_t*>(records.data()),
-                        records.size() * sizeof(WordProgress));
+  SaveHeaderV3 hdr{};
+  hdr.magic = kSaveMagic;
+  hdr.version = kSaveVersionV3;
+  hdr.recordCount = static_cast<uint16_t>(records.size());
+  hdr.saveSeq = saveSeq_;
+  hdr.settings = settings_;
+  hdr.filter = filter_;
+
+  uint32_t sum = crc32(reinterpret_cast<const uint8_t*>(&hdr.saveSeq), sizeof(hdr.saveSeq));
+  sum ^= crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
+  sum ^= crc32(reinterpret_cast<const uint8_t*>(&hdr.filter), sizeof(SessionFilter));
+  if (!records.empty()) {
+    sum ^= crc32(reinterpret_cast<const uint8_t*>(records.data()),
+                 records.size() * sizeof(WordProgress));
+  }
+  hdr.checksum = sum;
+
+  std::vector<uint8_t> out(sizeof(SaveHeaderV3) + records.size() * sizeof(WordProgress));
+  std::memcpy(out.data(), &hdr, sizeof(SaveHeaderV3));
+  if (!records.empty()) {
+    std::memcpy(out.data() + sizeof(SaveHeaderV3), records.data(), records.size() * sizeof(WordProgress));
+  }
+  return out;
+}
+
+bool ProgressService::deserializeSave(const uint8_t* data, size_t len, uint32_t* outSaveSeq) {
+  size_t totalBytes = 0;
+  uint32_t seq = 0;
+  if (!peekSaveHeader(data, len, &totalBytes, &seq) || len < totalBytes) return false;
+
+  uint16_t version = 0;
+  uint16_t recordCount = 0;
+  std::memcpy(&version, data + 4, 2);
+  std::memcpy(&recordCount, data + 6, 2);
+
+  if (version == kSaveVersionV3) {
+    SaveHeaderV3 hdr{};
+    std::memcpy(&hdr, data, sizeof(hdr));
+
+    const uint8_t* recBytes = data + sizeof(SaveHeaderV3);
+    size_t recLen = static_cast<size_t>(recordCount) * sizeof(WordProgress);
+    uint32_t expected = crc32(reinterpret_cast<const uint8_t*>(&hdr.saveSeq), sizeof(hdr.saveSeq));
+    expected ^= crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
+    expected ^= crc32(reinterpret_cast<const uint8_t*>(&hdr.filter), sizeof(SessionFilter));
+    if (recLen > 0) {
+      expected ^= crc32(recBytes, recLen);
     }
-    if (expected != hdr.checksum) return;
+    if (expected != hdr.checksum) return false;
 
     settings_ = hdr.settings;
+    filter_ = hdr.filter;
+    saveSeq_ = hdr.saveSeq;
     map_.clear();
-    for (auto rec : records) {
+    for (uint16_t i = 0; i < recordCount; ++i) {
+      WordProgress rec{};
+      std::memcpy(&rec, recBytes + i * sizeof(WordProgress), sizeof(WordProgress));
       if (rec.easeFactorX100 < kMinEaseFactorX100) rec.easeFactorX100 = kDefaultEaseFactorX100;
       if (rec.masteryState > 3) rec.masteryState = 0;
       rec.status = deriveMasteryStatus(rec.masteryState);
       map_[rec.idHash] = rec;
     }
     dirty_ = false;
-    return;
+    if (outSaveSeq) *outSaveSeq = saveSeq_;
+    return true;
   }
 
-  if (hdr.version == kSaveVersionV1) {
-    std::vector<WordProgressV1> legacy(hdr.recordCount);
-    if (hdr.recordCount > 0 &&
-        std::fread(legacy.data(), sizeof(WordProgressV1), hdr.recordCount, f) != hdr.recordCount) {
-      std::fclose(f);
-      return;
-    }
-    std::fclose(f);
-
+  if (version == kSaveVersionV2) {
+    SaveHeader hdr{};
+    std::memcpy(&hdr, data, sizeof(hdr));
+    const uint8_t* recBytes = data + sizeof(SaveHeader);
+    size_t recLen = static_cast<size_t>(recordCount) * sizeof(WordProgress);
     uint32_t expected = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
-    if (!legacy.empty()) {
-      expected ^= crc32(reinterpret_cast<const uint8_t*>(legacy.data()),
-                        legacy.size() * sizeof(WordProgressV1));
+    if (recLen > 0) {
+      expected ^= crc32(recBytes, recLen);
     }
-    if (expected != hdr.checksum) return;
+    if (expected != hdr.checksum) return false;
 
     settings_ = hdr.settings;
+    saveSeq_ = 0;
     map_.clear();
-    for (const auto& old : legacy) {
+    for (uint16_t i = 0; i < recordCount; ++i) {
+      WordProgress rec{};
+      std::memcpy(&rec, recBytes + i * sizeof(WordProgress), sizeof(WordProgress));
+      if (rec.easeFactorX100 < kMinEaseFactorX100) rec.easeFactorX100 = kDefaultEaseFactorX100;
+      if (rec.masteryState > 3) rec.masteryState = 0;
+      rec.status = deriveMasteryStatus(rec.masteryState);
+      map_[rec.idHash] = rec;
+    }
+    dirty_ = false;
+    if (outSaveSeq) *outSaveSeq = 0;
+    return true;
+  }
+
+  if (version == kSaveVersionV1) {
+    SaveHeader hdr{};
+    std::memcpy(&hdr, data, sizeof(hdr));
+    const uint8_t* recBytes = data + sizeof(SaveHeader);
+    size_t recLen = static_cast<size_t>(recordCount) * sizeof(WordProgressV1);
+    uint32_t expected = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
+    if (recLen > 0) {
+      expected ^= crc32(recBytes, recLen);
+    }
+    if (expected != hdr.checksum) return false;
+
+    settings_ = hdr.settings;
+    saveSeq_ = 0;
+    map_.clear();
+    for (uint16_t i = 0; i < recordCount; ++i) {
+      WordProgressV1 old{};
+      std::memcpy(&old, recBytes + i * sizeof(WordProgressV1), sizeof(WordProgressV1));
       WordProgress wp{};
       wp.idHash = old.idHash;
       wp.seenCount = old.seenCount;
@@ -284,36 +389,35 @@ void ProgressService::loadSave(const char* path) {
       map_[wp.idHash] = wp;
     }
     dirty_ = true;
-    return;
+    if (outSaveSeq) *outSaveSeq = 0;
+    return true;
   }
 
+  return false;
+}
+
+void ProgressService::loadSave(const char* path) {
+  std::FILE* f = std::fopen(path, "rb");
+  if (!f) return;
+  std::fseek(f, 0, SEEK_END);
+  long sz = std::ftell(f);
+  if (sz <= 0 || sz > 262144) {
+    std::fclose(f);
+    return;
+  }
+  std::fseek(f, 0, SEEK_SET);
+  std::vector<uint8_t> buf(static_cast<size_t>(sz));
+  size_t got = std::fread(buf.data(), 1, buf.size(), f);
   std::fclose(f);
+  if (got != buf.size()) return;
+  deserializeSave(buf.data(), buf.size());
 }
 
 bool ProgressService::writeSave(const char* path) const {
-  std::vector<WordProgress> records;
-  records.reserve(map_.size());
-  for (const auto& [_, wp] : map_) {
-    records.push_back(wp);
-  }
-
-  SaveHeader hdr{};
-  hdr.magic = kSaveMagic;
-  hdr.version = kSaveVersionV2;
-  hdr.recordCount = static_cast<uint16_t>(records.size());
-  hdr.settings = settings_;
-  hdr.checksum = crc32(reinterpret_cast<const uint8_t*>(&hdr.settings), sizeof(AppSettings));
-  if (!records.empty()) {
-    hdr.checksum ^= crc32(reinterpret_cast<const uint8_t*>(records.data()),
-                          records.size() * sizeof(WordProgress));
-  }
-
+  auto bytes = serializeSave();
   std::FILE* f = std::fopen(path, "wb");
   if (!f) return false;
-  bool ok = std::fwrite(&hdr, sizeof(hdr), 1, f) == 1;
-  if (ok && !records.empty()) {
-    ok = std::fwrite(records.data(), sizeof(WordProgress), records.size(), f) == records.size();
-  }
+  bool ok = !bytes.empty() && std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
   std::fclose(f);
   return ok;
 }

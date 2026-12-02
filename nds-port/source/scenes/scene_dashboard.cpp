@@ -66,6 +66,8 @@ public:
               kScopes[i] == FilterScope::Leeches) {
             ctx.progress.filter().categoryMask = 0;
           }
+          ctx.progress.markDirty();
+          ctx.persistIfDirty();
           return;
         }
       }
@@ -80,6 +82,8 @@ public:
               ctx.progress.filter().scope == FilterScope::Leeches) {
             ctx.progress.filter().scope = FilterScope::Category;
           }
+          ctx.progress.markDirty();
+          ctx.persistIfDirty();
           return;
         }
       }
@@ -92,6 +96,8 @@ public:
       if (!leeches.empty() && Rect{4, 158, 168, 26}.contains(x, y)) {
         ctx.progress.filter().scope = FilterScope::Leeches;
         ctx.progress.filter().categoryMask = 0;
+        ctx.progress.markDirty();
+        ctx.persistIfDirty();
         ctx.navigateTo(SceneId::Match);
         return;
       }
@@ -122,7 +128,8 @@ public:
       for (int i = 0; i < 3; ++i) {
         if (Rect{static_cast<int16_t>(78 + i * 58), 30, 54, 20}.contains(x, y)) {
           s.verbDisplayForm = static_cast<VerbDisplayForm>(i);
-          if (ctx.fatAvailable) ctx.progress.writeSave("fat:/hangu_save.bin");
+          ctx.progress.markDirty();
+          ctx.persistIfDirty();
           return;
         }
       }
@@ -131,14 +138,16 @@ public:
           s.audioSpeed = static_cast<AudioSpeedMode>(i);
           ctx.audio.setSpeedMode(s.audioSpeed);
           ctx.audio.speak("안녕하세요");
-          if (ctx.fatAvailable) ctx.progress.writeSave("fat:/hangu_save.bin");
+          ctx.progress.markDirty();
+          ctx.persistIfDirty();
           return;
         }
       }
       for (int i = 0; i < 3; ++i) {
         if (Rect{static_cast<int16_t>(78 + i * 58), 78, 54, 20}.contains(x, y)) {
           s.audioReadMode = static_cast<AudioReadMode>(i);
-          if (ctx.fatAvailable) ctx.progress.writeSave("fat:/hangu_save.bin");
+          ctx.progress.markDirty();
+          ctx.persistIfDirty();
           return;
         }
       }
@@ -146,28 +155,34 @@ public:
       for (int i = 0; i < 4; ++i) {
         if (Rect{static_cast<int16_t>(78 + i * 44), 102, 40, 20}.contains(x, y)) {
           s.sessionCardCount = kCounts[i];
-          if (ctx.fatAvailable) ctx.progress.writeSave("fat:/hangu_save.bin");
+          ctx.progress.markDirty();
+          ctx.persistIfDirty();
           return;
         }
       }
       for (int i = 0; i < 3; ++i) {
         if (Rect{static_cast<int16_t>(78 + i * 58), 126, 54, 20}.contains(x, y)) {
           s.randomnessMode = static_cast<RandomnessMode>(i);
-          if (ctx.fatAvailable) ctx.progress.writeSave("fat:/hangu_save.bin");
+          ctx.progress.markDirty();
+          ctx.persistIfDirty();
           return;
         }
       }
-      if (Rect{4, 154, 60, 28}.contains(x, y)) { s.darkTheme = !s.darkTheme; }
-      else if (Rect{68, 154, 60, 28}.contains(x, y)) { s.showRomanization = !s.showRomanization; }
-      else if (Rect{132, 154, 60, 28}.contains(x, y)) { s.autoPlayAudio = !s.autoPlayAudio; }
-      else if (Rect{196, 154, 56, 28}.contains(x, y)) { s.sentenceMeaningHelp = !s.sentenceMeaningHelp; }
-      if (ctx.fatAvailable) ctx.progress.writeSave("fat:/hangu_save.bin");
+      bool toggled = false;
+      if (Rect{4, 154, 60, 28}.contains(x, y)) { s.darkTheme = !s.darkTheme; toggled = true; }
+      else if (Rect{68, 154, 60, 28}.contains(x, y)) { s.showRomanization = !s.showRomanization; toggled = true; }
+      else if (Rect{132, 154, 60, 28}.contains(x, y)) { s.autoPlayAudio = !s.autoPlayAudio; toggled = true; }
+      else if (Rect{196, 154, 56, 28}.contains(x, y)) { s.sentenceMeaningHelp = !s.sentenceMeaningHelp; toggled = true; }
+      if (toggled) {
+        ctx.progress.markDirty();
+        ctx.persistIfDirty();
+      }
     }
   }
 
   void renderTop(AppContext& ctx, Canvas2D& top) override {
     auto pal = ctx.palette();
-    uint32_t nowSec = static_cast<uint32_t>(std::time(nullptr));
+    uint32_t nowSec = ctx.currentEpochSec();
     top.clear(pal.canvas);
 
     // Header
@@ -213,14 +228,14 @@ public:
       top.drawText(200, y + 3, vBuf, pal.textMuted, FontSize::Small12);
     }
 
-    // Bottom SRS & active deck strip on Top Screen
+    // Bottom SRS & active deck + Save status strip on Top Screen
     auto filtered = ctx.progress.filterEntries(ctx.vocab.entries(), nowSec);
-    char foot[64];
-    std::snprintf(foot, sizeof(foot), "Due:%d | Leech:%d | Deck:%d | Aud:%s",
+    char foot[72];
+    std::snprintf(foot, sizeof(foot), "Due:%d | Lch:%d | Dk:%d | Sav:%s",
                   total.due, total.leeches, static_cast<int>(filtered.size()),
-                  ctx.audio.isReady() ? "OK" : "OFF");
+                  ctx.saveStatusLabel());
     top.drawCard(Rect{6, 168, 244, 19}, pal.surfaceAlt, pal.border);
-    top.drawText(10, 171, foot, pal.textMuted, FontSize::Small12);
+    top.drawTextClipped(10, 171, 236, foot, pal.textMuted, FontSize::Small12);
   }
 
   void renderBottom(AppContext& ctx, Canvas2D& bot) override {
@@ -280,7 +295,7 @@ public:
       for (size_t i = 0; i < cats.size() && i < 10; ++i) {
         bool on = (ctx.progress.filter().categoryMask & (1u << i)) != 0;
         Rect r{static_cast<int16_t>(4 + (i % 2) * 126), static_cast<int16_t>(84 + (i / 2) * 20), 122, 18};
-        std::string lbl = (on ? "✓ " : "+ ") + cats[i].substr(0, 14);
+        std::string lbl = (on ? "✓ " : "+ ") + cats[i];
         bot.drawButton(r, lbl, on ? pal.tealBg : pal.surface, on ? pal.teal : pal.border, on ? pal.teal : pal.text);
       }
       return;
@@ -301,10 +316,10 @@ public:
         WordProgress wp = ctx.progress.getWordProgress(e->idHash);
         int y = 32 + i * 24;
         bot.drawCard(Rect{4, static_cast<int16_t>(y), 196, 20}, pal.surface, pal.border);
-        bot.drawText(8, y + 4, ctx.progress.preferredKorean(*e), pal.text, FontSize::Small12);
+        bot.drawTextClipped(8, y + 4, 120, ctx.progress.preferredKorean(*e), pal.text, FontSize::Small12);
         char info[32];
         std::snprintf(info, sizeof(info), "L:%u %.1fs", wp.lapses, wp.avgResponseMs / 1000.0f);
-        bot.drawText(132, y + 4, info, pal.red, FontSize::Small12);
+        bot.drawTextClipped(132, y + 4, 64, info, pal.red, FontSize::Small12);
         bot.drawButton(Rect{204, static_cast<int16_t>(y), 48, 20}, "Clear", pal.surfaceAlt, pal.border, pal.text);
       }
 

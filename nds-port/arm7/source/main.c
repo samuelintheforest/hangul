@@ -5,9 +5,11 @@
 //  - Using real DS NTR hardware registers (matching commercial NTR ROMs)
 //  - Polling REG_VCOUNT directly (zero reliance on ARM7 HLE BIOS swiIntrWait/svc 0x06)
 //  - Reading TSC X/Y via standard SPI (0xD1 / 0x91 / 0x84) with safe calibration fallback
-//  - Publishing touch/X/Y and servicing ADPCM audio via cache-line-isolated Main RAM mailbox
+//  - Reading DS hardware RTC and publishing unix time + Y/M/D for SM-2 SRS & Calendar
+//  - Publishing touch/X/Y/RTC and servicing ADPCM audio via cache-line-isolated Main RAM mailbox
 
 #include <nds.h>
+#include <nds/arm7/clock.h>
 #include "core/shared_ipc.h"
 
 #define REG_ARM7_VCOUNT  (*(volatile uint16_t*)0x04000006u)
@@ -156,6 +158,40 @@ static void calibrateTouch(uint16_t rawX, uint16_t rawY, uint16_t* outPx, uint16
   *outPy = (uint16_t)py;
 }
 
+static uint32_t gregorianToUnix(int y, int m, int d, int hh, int mm, int ss) {
+  // Howard Hinnant civil-from-days formula (valid for all Gregorian years >= 1970)
+  int adjY = y - (m <= 2 ? 1 : 0);
+  int era = (adjY >= 0 ? adjY : adjY - 399) / 400;
+  int yoe = adjY - era * 400;
+  int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  int32_t days = era * 146097 + doe - 719468;
+  if (days < 0) days = 0;
+  return (uint32_t)days * 86400u + (uint32_t)hh * 3600u + (uint32_t)mm * 60u + (uint32_t)ss;
+}
+
+static void refreshRtcToMailbox(void) {
+  rtcTimeAndDate rtc;
+  rtcTimeAndDateGet(&rtc);
+  int year = 2000 + (int)rtc.year;
+  int month = (int)rtc.month;
+  int day = (int)rtc.day;
+  int hour = (int)rtc.hours;
+  int min = (int)rtc.minutes;
+  int sec = (int)rtc.seconds;
+
+  volatile HanguArm7To9* out = HANGU_ARM7_TO_9;
+  if (year >= 2000 && year <= 2099 && month >= 1 && month <= 12 && day >= 1 && day <= 31 &&
+      hour >= 0 && hour <= 23 && min >= 0 && min <= 59 && sec >= 0 && sec <= 59) {
+    out->rtcYear = (uint16_t)year;
+    out->rtcMonth = (uint8_t)month;
+    out->rtcDay = (uint8_t)day;
+    out->rtcHour = (uint8_t)hour;
+    out->rtcMinute = (uint8_t)min;
+    out->rtcUnixTime = gregorianToUnix(year, month, day, hour, min, sec);
+  }
+}
+
 static void initSoundHardware(void) {
   powerOn(POWER_SOUND);
   writePowerManagement(PM_CONTROL_REG,
@@ -253,6 +289,14 @@ int main(void) {
   out->px = 0;
   out->py = 0;
   out->calSource = gCal.source;
+  out->rtcYear = 2026;
+  out->rtcMonth = 12;
+  out->rtcDay = 1;
+  out->rtcHour = 0;
+  out->rtcMinute = 0;
+  out->rtcUnixTime = 1796083200u; // 2026-12-01 fallback if RTC unavailable
+
+  refreshRtcToMailbox();
 
   gLastSoundSeq = HANGU_ARM9_TO_7->seq;
 
@@ -272,6 +316,9 @@ int main(void) {
       __asm__ volatile("nop\nnop\nnop\nnop" ::: "memory");
     }
     ++frame;
+    if ((frame % 60u) == 0u) {
+      refreshRtcToMailbox();
+    }
     sampleInputAndPublish(frame);
     serviceSoundMailbox();
   }

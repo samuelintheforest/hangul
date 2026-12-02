@@ -108,6 +108,9 @@ class CalendarScene final : public Scene {
 public:
   void onEnter(AppContext& ctx) override {
     ctx.use3DOnTop = false;
+    ctx.currentDateYmd(year_, month_, day_);
+    int maxD = daysInMonth(year_, month_);
+    if (day_ > maxD) day_ = maxD;
     startRound(ctx);
   }
 
@@ -176,14 +179,14 @@ public:
                           (mo.irregular ? " (IRREGULAR!)" : "");
       std::string line2 = std::string("Duration (") + std::to_string(mo.num) + " mos): " +
                           mo.durNative + " / " + mo.durSino;
-      top.drawText(12, 92, line1, mo.irregular ? pal.amber : pal.teal);
-      top.drawText(12, 110, line2, pal.text);
+      top.drawTextClipped(12, 92, 232, line1, mo.irregular ? pal.amber : pal.teal);
+      top.drawTextClipped(12, 110, 232, line2, pal.text);
 
       // Relative Timeline strip
       top.drawCard(Rect{6, 136, 244, 50}, pal.surface, pal.border);
-      top.drawText(10, 141, "Yr: 작년(Last) · 올해(This) · 내년(Next)", pal.textMuted);
-      top.drawText(10, 156, "Wk: 지난주 · 이번 주 · 다음 주 · 주말", pal.textMuted);
-      top.drawText(10, 171, "Day: 어제(Yst) · 오늘(Now) · 내일(Tmr)", pal.amber);
+      top.drawTextClipped(10, 141, 236, "Yr: 작년(Last) · 올해(This) · 내년(Next)", pal.textMuted);
+      top.drawTextClipped(10, 156, 236, "Wk: 지난주 · 이번 주 · 다음 주 · 주말", pal.textMuted);
+      top.drawTextClipped(10, 171, 236, "Day: 어제(Yst) · 오늘(Now) · 내일(Tmr)", pal.amber);
       return;
     }
 
@@ -542,6 +545,7 @@ private:
   void updateDrill(AppContext& ctx, const InputState& in) {
     if (drillOrder_.empty()) return;
     const auto& q = kDateDrills[drillOrder_[curIdx_]];
+    if (in.keysDown & (1u << 10)) { ctx.audio.speak(q.speak); }
     if (answered_ && (in.keysDown & (1u << 0))) { nextDrill(ctx); return; }
 
     if (in.touchDown) {

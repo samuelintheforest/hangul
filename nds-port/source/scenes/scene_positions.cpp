@@ -230,26 +230,26 @@ public:
     int activeIdx = activeVisualSpecIdx();
     if (tab_ == PosTab::Explorer) {
       const auto& sp = kPosSpecs[activeIdx];
-      top.drawText(6, 167, std::string(sp.key) + " (" + sp.english + ")  ·  D-Pad: Rotate 3D", pal.teal);
-      top.drawText(6, 179, sp.exampleKo, pal.text);
+      top.drawTextClipped(6, 167, 244, std::string(sp.key) + " (" + sp.english + ")  ·  D-Pad: Rotate 3D", pal.teal);
+      top.drawTextClipped(6, 179, 244, sp.exampleKo, pal.text);
     } else if (tab_ == PosTab::Spot) {
       if (answered_) {
         const auto& sp = kPosSpecs[activeIdx];
-        top.drawText(6, 167, (lastCorrect_ ? "Correct! " : "Answer: ") + std::string(sp.key) + " (" + sp.english + ")",
-                     lastCorrect_ ? pal.emerald : pal.red);
-        top.drawText(6, 179, sp.exampleKo, pal.text);
+        top.drawTextClipped(6, 167, 244, (lastCorrect_ ? "Correct! " : "Answer: ") + std::string(sp.key) + " (" + sp.english + ")",
+                            lastCorrect_ ? pal.emerald : pal.red);
+        top.drawTextClipped(6, 179, 244, sp.exampleKo, pal.text);
       } else {
-        top.drawText(6, 171, "Where is the amber cube? (D-Pad: Orbit 3D)", pal.textMuted);
+        top.drawTextClipped(6, 171, 244, "Where is the amber cube? (D-Pad: Orbit 3D)", pal.textMuted);
       }
     } else {
       const auto& sp = kPosSpecs[activeIdx];
       if (answered_) {
-        top.drawText(6, 167, (lastCorrect_ ? "Spot On! " : "Target: ") + std::string(sp.key) + " (" + sp.english + ")",
-                     lastCorrect_ ? pal.emerald : pal.red);
-        top.drawText(6, 179, sp.exampleEn, pal.textMuted);
+        top.drawTextClipped(6, 167, 244, (lastCorrect_ ? "Spot On! " : "Target: ") + std::string(sp.key) + " (" + sp.english + ")",
+                            lastCorrect_ ? pal.emerald : pal.red);
+        top.drawTextClipped(6, 179, 244, sp.exampleEn, pal.textMuted);
       } else {
-        top.drawText(6, 167, "Place cube: " + std::string(sp.key), pal.amber);
-        top.drawText(6, 179, sp.exampleKo, pal.text);
+        top.drawTextClipped(6, 167, 244, "Place cube: " + std::string(sp.key), pal.amber);
+        top.drawTextClipped(6, 179, 244, sp.exampleKo, pal.text);
       }
     }
   }

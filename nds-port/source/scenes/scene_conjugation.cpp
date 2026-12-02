@@ -39,6 +39,8 @@ public:
       if (answered_) ctx.audio.speakByMode(q.expected, q.entry->exampleKo, ctx.progress.settings().audioReadMode);
       else ctx.audio.speak(q.promptForm);
     }
+    if (in.keysDown & (1u << 6)) { if (infoScroll_ > 0) infoScroll_--; }
+    if (in.keysDown & (1u << 7)) { if (infoScroll_ < infoMaxScroll_) infoScroll_++; }
     if (answered_ && (in.keysDown & (1u << 0))) { nextQuestion(ctx); return; }
 
     if (in.touchDown) {
@@ -96,19 +98,25 @@ public:
     }
 
     top.drawCard(Rect{6, 40, 244, 68}, pal.surface, pal.border);
-    top.drawTextCentered(Rect{10, 46, 236, 24}, q.promptForm, pal.text, FontSize::Large16);
-    top.drawTextCentered(Rect{10, 74, 236, 16}, "\"" + q.entry->english + "\"", pal.textMuted);
+    top.drawTextCentered(Rect{10, 44, 236, 24}, q.promptForm, pal.text, FontSize::Large16);
+    top.drawTextCentered(Rect{10, 70, 236, 32}, "\"" + q.entry->english + "\"", pal.textMuted, FontSize::Small12);
 
+    infoMaxScroll_ = 0;
     if (answered_) {
       top.drawCard(Rect{6, 114, 244, 72}, lastCorrect_ ? pal.emeraldBg : pal.redBg,
                    lastCorrect_ ? pal.emerald : pal.red);
-      top.drawText(12, 118, lastCorrect_ ? "Correct!" : ("Expected: " + q.expected),
-                   lastCorrect_ ? pal.emerald : pal.red);
-      top.drawTextWrapped(12, 134, 232, 2, q.analysis.explanation, pal.text);
-      top.drawText(12, 166, q.analysis.dictionaryForm + " → " + q.analysis.presentPolite + " → " + q.analysis.pastPolite, pal.textMuted);
+      top.drawTextClipped(12, 117, 232, lastCorrect_ ? "Correct!" : ("Expected: " + q.expected),
+                          lastCorrect_ ? pal.emerald : pal.red);
+      std::vector<StyledTextLine> lines;
+      top.appendWrapped(lines, q.analysis.explanation, 224, pal.text, FontSize::Small12, false);
+      top.appendWrapped(lines,
+                        q.analysis.dictionaryForm + " → " + q.analysis.presentPolite + " → " + q.analysis.pastPolite,
+                        224, pal.textMuted, FontSize::Small12, false);
+      infoMaxScroll_ = top.drawScrollableLines(Rect{12, 132, 232, 50}, lines, infoScroll_, pal);
     } else if (showHint_) {
-      top.drawCard(Rect{6, 114, 244, 46}, pal.amberBg, pal.amber);
-      top.drawTextWrapped(12, 120, 232, 3, q.analysis.explanation, pal.amber);
+      top.drawCard(Rect{6, 114, 244, 52}, pal.amberBg, pal.amber);
+      infoMaxScroll_ = top.drawScrollableText(Rect{12, 118, 232, 44}, q.analysis.explanation,
+                                              pal.amber, FontSize::Small12, infoScroll_, pal);
     }
   }
 
@@ -161,6 +169,8 @@ private:
   bool answered_ = false;
   bool lastCorrect_ = false;
   bool showHint_ = false;
+  int infoScroll_ = 0;
+  int infoMaxScroll_ = 0;
   int correct_ = 0;
   int wrong_ = 0;
   int streak_ = 0;
@@ -297,6 +307,8 @@ private:
     }
     answered_ = false;
     showHint_ = false;
+    infoScroll_ = 0;
+    infoMaxScroll_ = 0;
     syncIme();
   }
 };

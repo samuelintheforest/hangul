@@ -14,7 +14,9 @@ if(BUILD_HOST_TESTS)
     source/core/nlp_engine.cpp
     source/core/vocab_store.cpp
     source/core/progress_service.cpp
+    source/core/cart_save.cpp
     source/core/font_engine.cpp
+    source/core/canvas_2d.cpp
     source/core/audio_engine.cpp
   )
   target_include_directories(hangu_host_tests PRIVATE include)

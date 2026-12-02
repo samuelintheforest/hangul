@@ -1,4 +1,5 @@
 #include "core/audio_engine.hpp"
+#include "core/canvas_2d.hpp"
 #include "core/font_engine.hpp"
 #include "core/hangul_ime.hpp"
 #include "core/nlp_engine.hpp"
@@ -171,14 +172,50 @@ static void testProgressAndAudioAndFont() {
   assert(rLeech.newlyFlaggedLeech && rLeech.next.isLeech == 1 && rLeech.next.masteryState == 0);
   assert(rLeech.next.easeFactorX100 == kMinEaseFactorX100);
 
-  // Save v2 round-trip verification
-  assert(ps.writeSave("/tmp/hangu_test_save_v2.bin"));
+  // Save v3 round-trip verification (settings + deck filter + word mastery + CRC corruption guard)
+  ps.settings().darkTheme = false;
+  ps.settings().showRomanization = true;
+  ps.settings().autoPlayAudio = true;
+  ps.settings().audioSpeed = AudioSpeedMode::Slow;
+  ps.settings().verbDisplayForm = VerbDisplayForm::Present;
+  ps.filter().scope = FilterScope::Category;
+  ps.filter().categoryMask = 0x0005u;
+  ps.bumpSaveSeq();
+
+  auto blob = ps.serializeSave();
+  assert(blob.size() > 32 && blob.size() < 4096);
+  size_t peekLen = 0;
+  uint32_t peekSeq = 0;
+  assert(ProgressService::peekSaveHeader(blob.data(), blob.size(), &peekLen, &peekSeq));
+  assert(peekLen == blob.size() && peekSeq == 1);
+
+  ProgressService psMemReload;
+  uint32_t loadedSeq = 0;
+  assert(psMemReload.deserializeSave(blob.data(), blob.size(), &loadedSeq));
+  assert(loadedSeq == 1);
+  assert(psMemReload.settings().darkTheme == false);
+  assert(psMemReload.settings().showRomanization == true);
+  assert(psMemReload.settings().autoPlayAudio == true);
+  assert(psMemReload.settings().audioSpeed == AudioSpeedMode::Slow);
+  assert(psMemReload.settings().verbDisplayForm == VerbDisplayForm::Present);
+  assert(psMemReload.filter().scope == FilterScope::Category);
+  assert(psMemReload.filter().categoryMask == 0x0005u);
+  assert(psMemReload.getWordProgress(kHash).masteryState == 3);
+  assert(psMemReload.getWordProgress(kHash).intervalDays >= 21);
+  assert(psMemReload.getWordProgress(0xCAFEBABEu).isLeech == 1);
+
+  // Corrupted byte must fail CRC32 check cleanly
+  blob.back() ^= 0x55u;
+  ProgressService psBad;
+  assert(!psBad.deserializeSave(blob.data(), blob.size()));
+
+  assert(ps.writeSave("/tmp/hangu_test_save_v3.bin"));
   ProgressService psReload;
-  psReload.loadSave("/tmp/hangu_test_save_v2.bin");
+  psReload.loadSave("/tmp/hangu_test_save_v3.bin");
   assert(psReload.getWordProgress(kHash).masteryState == 3);
-  assert(psReload.getWordProgress(kHash).intervalDays >= 21);
-  assert(psReload.getWordProgress(0xCAFEBABEu).isLeech == 1);
-  std::remove("/tmp/hangu_test_save_v2.bin");
+  assert(psReload.settings().verbDisplayForm == VerbDisplayForm::Present);
+  assert(psReload.filter().categoryMask == 0x0005u);
+  std::remove("/tmp/hangu_test_save_v3.bin");
 
   assert(getPlaybackHzForSpeed(AudioSpeedMode::UltraSlow, 16000) <
          getPlaybackHzForSpeed(AudioSpeedMode::Slow, 16000));
@@ -188,6 +225,28 @@ static void testProgressAndAudioAndFont() {
   int w16 = font.measureWidth("안녕하세요", FontSize::Large16);
   assert(w16 >= 70 && w16 <= 80); // Galmuri14 = 5 * 15px = 75px
   assert(font.getGlyph(0xAC00, FontSize::Small12) != nullptr);
+
+  // Verify Canvas2D wrapping, character-level breaking, clipping, and scrollable boxes
+  Canvas2D canvas(font);
+  auto pal = getPalette(true);
+  const std::string longEn = "ui; a word used to indicate that the preceding noun modifies the following noun";
+  auto wrappedEn = canvas.wrapLines(longEn, 110, FontSize::Small12);
+  assert(wrappedEn.size() >= 3);
+  for (const auto& ln : wrappedEn) {
+    assert(font.measureWidth(ln, FontSize::Small12) <= 110);
+  }
+  const std::string longUnspacedKo = "가게하고카페사이에식당이있어요정말맛있어요";
+  auto wrappedKo = canvas.wrapLines(longUnspacedKo, 100, FontSize::Small12);
+  assert(wrappedKo.size() >= 2);
+  for (const auto& ln : wrappedKo) {
+    assert(font.measureWidth(ln, FontSize::Small12) <= 100);
+  }
+  int scroll = 0;
+  int maxScroll = canvas.drawScrollableText(Rect{8, 8, 120, 30}, longEn, pal.text, FontSize::Small12, scroll, pal);
+  assert(maxScroll >= 2 && scroll == 0);
+  scroll = 999;
+  canvas.drawScrollableText(Rect{8, 8, 120, 30}, longEn, pal.text, FontSize::Small12, scroll, pal);
+  assert(scroll == maxScroll);
 
   AudioEngine audio;
   assert(audio.open("nitrofiles/audio/audio_idx.bin", "nitrofiles/audio/audio.pak"));

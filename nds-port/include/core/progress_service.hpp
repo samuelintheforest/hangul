@@ -36,6 +36,10 @@ public:
   void loadSave(const char* path);
   bool writeSave(const char* path) const;
 
+  std::vector<uint8_t> serializeSave() const;
+  bool deserializeSave(const uint8_t* data, size_t len, uint32_t* outSaveSeq = nullptr);
+  static bool peekSaveHeader(const uint8_t* data, size_t len, size_t* outTotalBytes, uint32_t* outSaveSeq);
+
   AppSettings& settings() { return settings_; }
   const AppSettings& settings() const { return settings_; }
 
@@ -84,12 +88,16 @@ public:
   std::vector<const VocabEntry*> leechEntries(const std::vector<VocabEntry>& all) const;
 
   bool isDirty() const { return dirty_; }
+  void markDirty() { dirty_ = true; }
   void clearDirty() { dirty_ = false; }
+  uint32_t saveSeq() const { return saveSeq_; }
+  void bumpSaveSeq() { ++saveSeq_; }
 
 private:
   AppSettings settings_{};
   SessionFilter filter_{};
   std::unordered_map<uint32_t, WordProgress> map_;
+  uint32_t saveSeq_ = 0;
   bool dirty_ = false;
 };
 

@@ -41,6 +41,14 @@ public:
       ctx.audio.speakByMode(ctx.progress.preferredSpeechText(*q.entry), q.entry->exampleKo,
                             ctx.progress.settings().audioReadMode);
     }
+    if (in.keysDown & (1u << 6)) {
+      if (infoMaxScroll_ > 0 && infoScroll_ > 0) infoScroll_--;
+      else if (promptScroll_ > 0) promptScroll_--;
+    }
+    if (in.keysDown & (1u << 7)) {
+      if (infoMaxScroll_ > 0 && infoScroll_ < infoMaxScroll_) infoScroll_++;
+      else if (promptScroll_ < promptMaxScroll_) promptScroll_++;
+    }
     if (checked_ && (in.keysDown & (1u << 0))) { nextQuestion(ctx); return; }
 
     if (in.touchDown) {
@@ -126,9 +134,10 @@ public:
     if (questions_.empty()) return;
     const SentQuestion& q = questions_[curIdx_];
 
-    // English prompt
+    // English prompt (scrollable if very long)
     top.drawCard(Rect{6, 26, 244, 44}, pal.surface, pal.border);
-    top.drawTextWrapped(12, 31, 232, 3, q.entry->exampleEn, pal.text, FontSize::Small12);
+    promptMaxScroll_ = top.drawScrollableText(Rect{12, 29, 232, 38}, q.entry->exampleEn, pal.text,
+                                              FontSize::Small12, promptScroll_, pal);
 
     // Constructed Sentence Area
     Rect zone{6, 76, 244, 52};
@@ -136,7 +145,7 @@ public:
     top.drawCard(zone, pal.surface, zBorder);
     if (!writeMode_) {
       if (placed_.empty()) {
-        top.drawText(12, 94, "Tap word tiles below to assemble...", pal.textMuted);
+        top.drawTextClipped(12, 94, 232, "Tap word tiles below to assemble...", pal.textMuted);
       } else {
         std::string built;
         for (size_t i = 0; i < placed_.size(); ++i) {
@@ -144,33 +153,44 @@ public:
           built += placed_[i].text;
         }
         built += q.trailingPunct;
-        top.drawTextWrapped(12, 82, 232, 2, built, pal.teal, FontSize::Large16);
+        auto testL = top.wrapLines(built, 232, FontSize::Large16);
+        FontSize bSz = (testL.size() <= 2) ? FontSize::Large16 : FontSize::Small12;
+        top.drawTextWrapped(12, 80, 232, bSz == FontSize::Large16 ? 2 : 3, built, pal.teal, bSz);
       }
     } else {
-      top.drawText(12, 82, "Write Sentence Mode", pal.teal);
+      top.drawText(12, 80, "Write Sentence Mode", pal.teal);
       if (ctx.progress.settings().sentenceMeaningHelp) {
-        top.drawText(12, 100, "Key: " + ctx.progress.preferredKorean(*q.entry) + " (" + q.entry->english + ")", pal.textMuted);
+        std::string keyLine = "Key: " + ctx.progress.preferredKorean(*q.entry) + " (" + q.entry->english + ")";
+        top.drawTextWrapped(12, 95, 232, 2, keyLine, pal.textMuted, FontSize::Small12);
       }
     }
 
-    // Bottom info box: Tooltip OR Result Banner
+    // Bottom info box: Tooltip OR Result Banner (scrollable!)
+    infoMaxScroll_ = 0;
     if (checked_) {
       top.drawCard(Rect{6, 134, 244, 52}, lastCorrect_ ? pal.emeraldBg : pal.redBg,
                    lastCorrect_ ? pal.emerald : pal.red);
-      top.drawText(12, 138, lastCorrect_ ? "Perfect Sentence!" : "Correct Sentence:",
-                   lastCorrect_ ? pal.emerald : pal.red);
-      top.drawTextWrapped(12, 152, 232, 2, q.entry->exampleKo, pal.text, FontSize::Small12);
+      std::vector<StyledTextLine> iLines;
+      iLines.push_back(StyledTextLine{
+          lastCorrect_ ? "Perfect Sentence!" : "Correct Sentence:",
+          lastCorrect_ ? pal.emerald : pal.red, FontSize::Small12, false});
+      top.appendWrapped(iLines, q.entry->exampleKo, 224, pal.text, FontSize::Small12, false);
+      infoMaxScroll_ = top.drawScrollableLines(Rect{12, 137, 232, 46}, iLines, infoScroll_, pal);
     } else if (!tooltip_.surface.empty()) {
       top.drawCard(Rect{6, 134, 244, 52}, pal.amberBg, pal.amber);
+      std::vector<StyledTextLine> iLines;
       if (tooltip_.matched) {
-        top.drawText(12, 139, tooltip_.rootKorean + " = " + tooltip_.rootMeaning, pal.text);
+        top.appendWrapped(iLines, tooltip_.rootKorean + " = " + tooltip_.rootMeaning, 224, pal.text, FontSize::Small12, false);
         std::string extra = tooltip_.particle.empty()
                                 ? tooltip_.tenseNote
                                 : (tooltip_.particle + " · " + tooltip_.particleMeaning);
-        top.drawTextWrapped(12, 156, 232, 2, extra, pal.amber);
+        if (!extra.empty()) {
+          top.appendWrapped(iLines, extra, 224, pal.amber, FontSize::Small12, false);
+        }
       } else {
-        top.drawText(12, 146, tooltip_.cleanToken + " (Korean phrase token)", pal.textMuted);
+        top.appendWrapped(iLines, tooltip_.cleanToken + " (Korean phrase token)", 224, pal.textMuted, FontSize::Small12, false);
       }
+      infoMaxScroll_ = top.drawScrollableLines(Rect{12, 137, 232, 46}, iLines, infoScroll_, pal);
     }
   }
 
@@ -194,8 +214,10 @@ public:
 
     if (checked_) {
       bot.drawCard(Rect{16, 42, 224, 94}, pal.surface, pal.border);
-      bot.drawTextWrapped(24, 50, 208, 3, q.entry->exampleKo, pal.teal, FontSize::Large16);
-      bot.drawText(24, 112, "Focus: " + ctx.progress.preferredKorean(*q.entry), pal.textMuted);
+      auto testL = bot.wrapLines(q.entry->exampleKo, 208, FontSize::Large16);
+      FontSize sz = (testL.size() <= 3) ? FontSize::Large16 : FontSize::Small12;
+      bot.drawTextWrapped(24, 48, 208, sz == FontSize::Large16 ? 3 : 4, q.entry->exampleKo, pal.teal, sz);
+      bot.drawTextClipped(24, 114, 208, "Focus: " + ctx.progress.preferredKorean(*q.entry), pal.textMuted);
       bot.drawButton(Rect{16, 152, 224, 32},
                      curIdx_ + 1 >= static_cast<int>(questions_.size()) ? "See Results (A)" : "Continue (A)",
                      pal.teal, pal.teal, pal.white);
@@ -228,6 +250,10 @@ private:
   int curIdx_ = 0;
   bool checked_ = false;
   bool lastCorrect_ = false;
+  int promptScroll_ = 0;
+  int promptMaxScroll_ = 0;
+  int infoScroll_ = 0;
+  int infoMaxScroll_ = 0;
   int correct_ = 0;
   int wrong_ = 0;
   int streak_ = 0;
@@ -261,6 +287,10 @@ private:
   void loadCurrentTiles() {
     checked_ = false;
     lastCorrect_ = false;
+    promptScroll_ = 0;
+    promptMaxScroll_ = 0;
+    infoScroll_ = 0;
+    infoMaxScroll_ = 0;
     tooltip_.surface.clear();
     placed_.clear();
     bank_ = curIdx_ < static_cast<int>(questions_.size()) ? questions_[curIdx_].initialBank : std::vector<SentTile>{};

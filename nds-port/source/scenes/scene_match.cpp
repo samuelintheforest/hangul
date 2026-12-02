@@ -52,6 +52,10 @@ public:
     startNewSession(ctx, {});
   }
 
+  void onExit(AppContext& ctx) override {
+    ctx.persistIfDirty();
+  }
+
   void update(AppContext& ctx, const InputState& in) override {
     if (showSummary_) {
       int act = updateAndDrawSessionSummaryBottom(*ctx.botCanvas, summary_, in, true, ctx.palette());
@@ -102,9 +106,17 @@ public:
       questionFrames_++;
     }
 
-    // X = Audio, A = Continue when answered (if copy gate satisfied)
+    // X = Audio, A = Continue when answered (if copy gate satisfied), D-Pad Up/Down = Scroll overflow text
     if (in.keysDown & (1u << 10)) {
       speakCurrent(ctx, card, answered_);
+    }
+    if (in.keysDown & (1u << 6)) { // D-Pad Up
+      if (answered_ && feedbackMaxScroll_ > 0 && feedbackScroll_ > 0) feedbackScroll_--;
+      else if (promptScroll_ > 0) promptScroll_--;
+    }
+    if (in.keysDown & (1u << 7)) { // D-Pad Down
+      if (answered_ && feedbackMaxScroll_ > 0 && feedbackScroll_ < feedbackMaxScroll_) feedbackScroll_++;
+      else if (promptScroll_ < promptMaxScroll_) promptScroll_++;
     }
     if (answered_ && !needsCopyToContinue_ && (in.keysDown & (1u << 0))) {
       nextCard(ctx);
@@ -214,8 +226,8 @@ public:
         const auto& tr = trackers_[i];
         WordProgress wp = ctx.progress.getWordProgress(tr.entry->idHash);
         top.drawCard(Rect{6, static_cast<int16_t>(y), 244, 21}, pal.surface, pal.border);
-        top.drawText(10, y + 4, ctx.progress.preferredKorean(*tr.entry), pal.text, FontSize::Small12);
-        top.drawText(92, y + 4, tr.entry->english.substr(0, 14), pal.textMuted, FontSize::Small12);
+        top.drawTextClipped(10, y + 4, 78, ctx.progress.preferredKorean(*tr.entry), pal.text, FontSize::Small12);
+        top.drawTextClipped(92, y + 4, 90, tr.entry->english, pal.textMuted, FontSize::Small12);
         char stBuf[32];
         if (tr.pausedAsLeech) {
           std::snprintf(stBuf, sizeof(stBuf), "Leech!");
@@ -240,9 +252,9 @@ public:
     WordProgress wp = ctx.progress.getWordProgress(card.target->idHash);
 
     // Sub-header: Category · Mastery State + 4-step gate pips
-    std::string meta = card.target->category.substr(0, 12) + " · " + getMasteryStateLabel(wp);
+    std::string meta = card.target->category + " · " + getMasteryStateLabel(wp);
     if (wp.isLeech) meta += " [!]";
-    top.drawText(8, 25, meta, wp.isLeech ? pal.red : pal.textMuted, FontSize::Small12);
+    top.drawTextClipped(8, 25, 184, meta, wp.isLeech ? pal.red : pal.textMuted, FontSize::Small12);
 
     for (int step = 0; step < 4; ++step) {
       bool filled = (wp.masteryState >= step && (step > 0 || wp.seenCount > 0));
@@ -256,32 +268,42 @@ public:
 
     if (card.promptType == PromptType::Pick) {
       std::string mainKo = ctx.progress.preferredKorean(*card.target);
-      top.drawTextCentered(Rect{10, 46, 236, 24}, mainKo, pal.text, FontSize::Large16);
+      std::vector<StyledTextLine> pLines;
+      FontSize koSz = (ctx.font.measureWidth(mainKo, FontSize::Large16) <= 226)
+                          ? FontSize::Large16
+                          : FontSize::Small12;
+      top.appendWrapped(pLines, mainKo, 228, pal.text, koSz, true);
       if (s.showRomanization && !card.target->romanization.empty()) {
-        top.drawTextCentered(Rect{10, 72, 236, 14}, "[" + card.target->romanization + "]", pal.textMuted);
+        top.appendWrapped(pLines, "[" + card.target->romanization + "]", 228, pal.textMuted, FontSize::Small12, true);
       }
       if (wp.isLeech && !answered_) {
         std::string clue = "Clue: starts '" + card.target->english.substr(0, 1) + "'";
-        top.drawTextCentered(Rect{10, 90, 236, 14}, clue, pal.amber, FontSize::Small12);
+        top.appendWrapped(pLines, clue, 228, pal.amber, FontSize::Small12, true);
       } else if (!card.target->presentPolite.empty() && !card.target->pastPolite.empty()) {
         std::string sub = (s.verbDisplayForm == VerbDisplayForm::Basic)
                               ? ("Pres: " + card.target->presentPolite)
                               : ("Basic: " + card.target->korean);
-        top.drawTextCentered(Rect{10, 88, 236, 16}, sub, pal.teal);
+        top.appendWrapped(pLines, sub, 228, pal.teal, FontSize::Small12, true);
       }
+      promptMaxScroll_ = top.drawScrollableLines(Rect{10, 45, 236, 62}, pLines, promptScroll_, pal);
     } else {
       const char* modeLbl = card.stateAtBuild == 3
                                 ? "SRS REVIEW (Write Korean)"
                                 : (card.blindRecall ? "BLIND RECALL (No Hints)" : "WRITE KOREAN");
-      top.drawText(14, 44, modeLbl, card.stateAtBuild == 3 ? pal.emerald : pal.amber, FontSize::Small12);
-      top.drawTextWrapped(14, 60, 228, 2, card.target->english, pal.text, FontSize::Large16);
+      top.drawTextClipped(12, 43, 230, modeLbl, card.stateAtBuild == 3 ? pal.emerald : pal.amber, FontSize::Small12);
+      std::vector<StyledTextLine> pLines;
+      auto testL = top.wrapLines(card.target->english, 228, FontSize::Large16);
+      bool useLarge = (testL.size() <= 2) && !(wp.isLeech && !answered_);
+      top.appendWrapped(pLines, card.target->english, 226, pal.text,
+                        useLarge ? FontSize::Large16 : FontSize::Small12, false);
       if (wp.isLeech && !answered_) {
-        std::string clue = "Clue: [" + card.target->romanization + "]";
-        top.drawText(14, 96, clue, pal.amber, FontSize::Small12);
+        top.appendWrapped(pLines, "Clue: [" + card.target->romanization + "]", 226, pal.amber, FontSize::Small12, false);
       }
+      promptMaxScroll_ = top.drawScrollableLines(Rect{12, 57, 234, 52}, pLines, promptScroll_, pal);
     }
 
     // Feedback or Hint Area
+    feedbackMaxScroll_ = 0;
     if (answered_) {
       Rect fb{6, 118, 244, 68};
       bool okVis = lastCorrect_ || overriddenCorrect_;
@@ -293,7 +315,7 @@ public:
       else if (okVis) head = "Correct!";
       else head = "Ans: " + ctx.progress.preferredKorean(*card.target);
 
-      top.drawText(12, 122, head, okVis ? pal.emerald : pal.red, FontSize::Small12);
+      top.drawTextClipped(12, 121, 168, head, okVis ? pal.emerald : pal.red, FontSize::Small12);
 
       // Transition summary on top-right of feedback box
       char transBuf[32];
@@ -306,26 +328,33 @@ public:
                       shortStateName(lastOutcome_.previous.masteryState),
                       shortStateName(lastOutcome_.next.masteryState));
       }
-      top.drawText(186, 122, transBuf, pal.text, FontSize::Small12);
+      int tw = ctx.font.measureWidth(transBuf, FontSize::Small12);
+      top.drawText(244 - tw, 121, transBuf, pal.text, FontSize::Small12);
 
       if (needsCopyToContinue_) {
         std::string targetStr = ctx.progress.preferredSpeechText(*card.target);
-        top.drawText(12, 140, "Copy below to continue:", pal.amber, FontSize::Small12);
-        top.drawText(12, 156, targetStr, pal.text, FontSize::Large16);
+        top.drawTextClipped(12, 138, 232, "Copy below to continue:", pal.amber, FontSize::Small12);
+        top.drawTextClipped(12, 154, 150, targetStr, pal.text, FontSize::Large16);
         if (copyError_) {
-          top.drawText(145, 160, "Try again!", pal.red, FontSize::Small12);
+          top.drawText(166, 158, "Try again!", pal.red, FontSize::Small12);
         }
-      } else if (!card.target->exampleKo.empty()) {
-        top.drawTextWrapped(12, 138, 232, 2, card.target->exampleKo, pal.text, FontSize::Small12);
-        top.drawTextWrapped(12, 166, 232, 1, card.target->exampleEn, pal.textMuted, FontSize::Small12);
+      } else if (!card.target->exampleKo.empty() || !card.target->exampleEn.empty()) {
+        std::vector<StyledTextLine> fbLines;
+        if (!card.target->exampleKo.empty()) {
+          top.appendWrapped(fbLines, card.target->exampleKo, 224, pal.text, FontSize::Small12, false);
+        }
+        if (!card.target->exampleEn.empty()) {
+          top.appendWrapped(fbLines, card.target->exampleEn, 224, pal.textMuted, FontSize::Small12, false);
+        }
+        feedbackMaxScroll_ = top.drawScrollableLines(Rect{12, 136, 234, 46}, fbLines, feedbackScroll_, pal);
       }
     } else if (showHint_) {
-      Rect hb{6, 118, 244, 28};
+      Rect hb{6, 118, 244, 34};
       top.drawCard(hb, pal.amberBg, pal.amber);
       std::string hint = (card.promptType == PromptType::Pick)
                              ? ("Starts with: " + card.target->english.substr(0, 1))
                              : ("Rom: [" + card.target->romanization + "]");
-      top.drawText(12, 125, hint, pal.amber);
+      top.drawTextWrapped(12, 122, 232, 2, hint, pal.amber, FontSize::Small12);
     }
   }
 
@@ -369,22 +398,24 @@ public:
     if (answered_) {
       if (needsCopyToContinue_) {
         std::string lbl = "Copy: " + ctx.progress.preferredSpeechText(*card.target);
-        bot.drawText(6, 33, lbl, pal.amber, FontSize::Small12);
+        bot.drawTextClipped(6, 33, 146, lbl, pal.amber, FontSize::Small12);
         bot.drawButton(Rect{156, 28, 96, 22}, "I was right", pal.surface, pal.amber, pal.amber);
         copyIme_.draw(bot, pal, 56, false, false, "Copy");
         return;
       }
 
       bot.drawCard(Rect{16, 36, 224, 80}, pal.surface, pal.border);
-      bot.drawTextCentered(Rect{16, 44, 224, 20}, ctx.progress.preferredKorean(*card.target), pal.teal, FontSize::Large16);
-      bot.drawTextCentered(Rect{16, 70, 224, 18}, card.target->english, pal.text, FontSize::Small12);
+      bot.drawTextCentered(Rect{20, 40, 216, 20}, ctx.progress.preferredKorean(*card.target), pal.teal, FontSize::Large16);
+      bot.drawTextCentered(Rect{20, 62, 216, 30}, card.target->english, pal.text, FontSize::Small12);
       if (!card.target->presentPolite.empty()) {
-        bot.drawTextCentered(Rect{16, 92, 224, 16},
+        bot.drawTextCentered(Rect{20, 95, 216, 16},
                              card.target->presentPolite + " / " + card.target->pastPolite, pal.textMuted);
       }
 
       if (card.promptType == PromptType::Write && !lastCorrect_ && !overriddenCorrect_) {
         bot.drawButton(Rect{16, 122, 110, 22}, "I was right", pal.surface, pal.amber, pal.amber);
+      } else if (feedbackMaxScroll_ > 0 || promptMaxScroll_ > 0) {
+        bot.drawTextCentered(Rect{16, 126, 224, 14}, "D-Pad Up/Down: scroll long text", pal.textMuted, FontSize::Small12);
       }
 
       bot.drawButton(Rect{16, 152, 224, 32},
@@ -398,15 +429,20 @@ public:
         Rect r{static_cast<int16_t>(6 + (i % 2) * 124),
                static_cast<int16_t>(36 + (i / 2) * 54), 120, 48};
         bot.drawCard(r, pal.surface, pal.border);
-        bot.drawTextWrapped(r.x + 6, r.y + 8, r.w - 12, 3, card.options[i]->english, pal.text, FontSize::Small12);
+        bot.drawTextWrapped(r.x + 5, r.y + 5, r.w - 10, 3, card.options[i]->english, pal.text, FontSize::Small12);
       }
       bot.drawButton(Rect{6, 154, 80, 26}, "Hint", pal.amberBg, pal.amber, pal.amber);
+      if (promptMaxScroll_ > 0) {
+        bot.drawText(92, 161, "D-Pad ↕ scroll", pal.textMuted, FontSize::Small12);
+      }
     } else {
       WordProgress wp = ctx.progress.getWordProgress(card.target->idHash);
       bool allowHint = (!card.blindRecall || wp.isLeech != 0);
-      bot.drawText(6, 38,
-                   allowHint ? "Write Korean (dict or polite):" : "Blind Recall (write from memory):",
-                   pal.textMuted);
+      bot.drawTextClipped(6, 38, 244,
+                          promptMaxScroll_ > 0
+                              ? "D-Pad Up/Down to scroll prompt"
+                              : (allowHint ? "Write Korean (dict or polite):" : "Blind Recall (write from memory):"),
+                          promptMaxScroll_ > 0 ? pal.teal : pal.textMuted);
       ime_.draw(bot, pal, 66, false, allowHint, "Check");
     }
   }
@@ -428,6 +464,10 @@ private:
   bool copyError_ = false;
   bool showHint_ = false;
   bool showRoundComplete_ = false;
+  int promptScroll_ = 0;
+  int promptMaxScroll_ = 0;
+  int feedbackScroll_ = 0;
+  int feedbackMaxScroll_ = 0;
 
   uint32_t nextUid_ = 1;
   uint32_t questionFrames_ = 0;
@@ -518,7 +558,7 @@ private:
   }
 
   void startMicroRound(AppContext& ctx) {
-    uint32_t nowSec = static_cast<uint32_t>(std::time(nullptr));
+    uint32_t nowSec = ctx.currentEpochSec();
     std::vector<const VocabEntry*> pool;
     if (!sessionOnlyIndices_.empty()) {
       for (uint16_t idx : sessionOnlyIndices_) {
@@ -562,6 +602,10 @@ private:
     needsCopyToContinue_ = false;
     copyError_ = false;
     showHint_ = false;
+    promptScroll_ = 0;
+    promptMaxScroll_ = 0;
+    feedbackScroll_ = 0;
+    feedbackMaxScroll_ = 0;
     questionFrames_ = 0;
     lastReinjectedUid_ = 0;
     syncImeForCurrent(ctx);
@@ -589,9 +633,11 @@ private:
     inp.responseMs = lastResponseMs_;
     inp.wasTypoTolerance = typoWarn;
     inp.confusedWithHash = confusedHash;
-    inp.nowSec = static_cast<uint32_t>(std::time(nullptr));
+    inp.nowSec = ctx.currentEpochSec();
 
     lastOutcome_ = ctx.progress.recordLearnAttempt(inp);
+    ctx.persistIfDirty();
+    feedbackScroll_ = 0;
     totalAnswered_++;
 
     if (ok) {
@@ -649,8 +695,9 @@ private:
     inp.promptType = PromptType::Write;
     inp.correct = true;
     inp.responseMs = lastResponseMs_;
-    inp.nowSec = static_cast<uint32_t>(std::time(nullptr));
+    inp.nowSec = ctx.currentEpochSec();
     lastOutcome_ = ctx.progress.recordLearnAttempt(inp);
+    ctx.persistIfDirty();
 
     if (lastReinjectedUid_ != 0) {
       uint32_t uidRm = lastReinjectedUid_;

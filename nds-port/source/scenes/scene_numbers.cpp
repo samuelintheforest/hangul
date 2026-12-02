@@ -99,6 +99,7 @@ public:
     if (questions_.empty()) return;
     const NumQ& q = questions_[curIdx_];
 
+    if (in.keysDown & (1u << 10)) { ctx.audio.speak(q.speak); }
     if (answered_ && (in.keysDown & (1u << 0))) { nextQ(ctx); return; }
     if (in.touchDown) {
       int x = in.touchX, y = in.touchY;

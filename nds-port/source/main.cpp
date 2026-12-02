@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
   // Allocate large engine state and 96 KB framebuffers on heap (ARM9 DTCM stack is only 16 KB!)
   auto ctxPtr = std::make_unique<hangu::AppContext>();
   hangu::AppContext& ctx = *ctxPtr;
-  ctx.rng.reseed(static_cast<uint32_t>(std::time(nullptr)) ^ 0xA5A55A5Au);
+  ctx.rng.reseed(ctx.currentEpochSec() ^ 0xA5A55A5Au);
 
   bool nitroOk = nitroFSInit(nullptr);
   ctx.fatAvailable = hasPatchedDldiOrDsi() ? fatInitDefault() : false;
@@ -167,9 +167,7 @@ int main(int argc, char** argv) {
     ctx.vocab.loadFromFile("nitro:/data/vocab.bin");
     ctx.audio.open("nitro:/audio/audio_idx.bin", "nitro:/audio/audio.pak");
   }
-  if (ctx.fatAvailable) {
-    ctx.progress.loadSave("fat:/hangu_save.bin");
-  }
+  ctx.loadPersistedSave();
   ctx.audio.setSpeedMode(ctx.progress.settings().audioSpeed);
 
   auto topCanvasPtr = std::make_unique<hangu::Canvas2D>(ctx.font);
@@ -276,8 +274,8 @@ int main(int argc, char** argv) {
       currentScene->onExit(ctx);
       currentScene = makeScene(ctx.requestedScene);
       currentScene->onEnter(ctx);
-      syncVideoMode();
     }
+    syncVideoMode();
 
     currentScene->renderTop(ctx, topCanvas);
     currentScene->renderBottom(ctx, botCanvas);

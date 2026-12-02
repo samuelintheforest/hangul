@@ -83,8 +83,11 @@ public:
 
   void update(AppContext& ctx, const InputState& in) override {
     if (in.keysDown & (1u << 2)) { ctx.navigateTo(SceneId::Dashboard); return; }
-    if (in.keysDown & (1u << 5)) { topic_ = (topic_ + 5) % 6; return; } // Left
-    if (in.keysDown & (1u << 4)) { topic_ = (topic_ + 1) % 6; return; } // Right
+    if (in.keysDown & (1u << 5)) { topic_ = (topic_ + 5) % 6; bodyScroll_ = 0; return; } // Left
+    if (in.keysDown & (1u << 4)) { topic_ = (topic_ + 1) % 6; bodyScroll_ = 0; return; } // Right
+    if (in.keysDown & (1u << 6)) { if (bodyScroll_ > 0) bodyScroll_--; } // Up
+    if (in.keysDown & (1u << 7)) { if (bodyScroll_ < bodyMaxScroll_) bodyScroll_++; } // Down
+    if (in.keysDown & (1u << 10)) { ctx.audio.speak(kTopics[topic_].exampleKo); }
 
     if (!in.touchDown) return;
     int x = in.touchX, y = in.touchY;
@@ -93,6 +96,7 @@ public:
     for (int i = 0; i < 6; ++i) {
       if (Rect{static_cast<int16_t>(30 + i * 37), 4, 35, 20}.contains(x, y)) {
         topic_ = i;
+        bodyScroll_ = 0;
         return;
       }
     }
@@ -115,10 +119,12 @@ public:
     }
     if (Rect{6, 154, 118, 30}.contains(x, y)) {
       topic_ = (topic_ + 5) % 6;
+      bodyScroll_ = 0;
       return;
     }
     if (Rect{132, 154, 118, 30}.contains(x, y)) {
       topic_ = (topic_ + 1) % 6;
+      bodyScroll_ = 0;
       return;
     }
   }
@@ -129,16 +135,19 @@ public:
     top.drawStudyHeader("Visual Grammar Guide", topic_, 6, 0, 0, pal);
 
     const auto& t = kTopics[topic_];
-    top.drawText(8, 24, t.topicTitle, pal.teal);
+    top.drawTextClipped(8, 24, 240, t.topicTitle, pal.teal);
     top.drawCard(Rect{6, 38, 244, 102}, pal.surface, pal.border);
-    top.drawText(12, 43, t.heading, pal.amber);
-    top.drawTextWrapped(12, 60, 232, 2, t.line1, pal.text);
-    top.drawTextWrapped(12, 86, 232, 2, t.line2, pal.text);
-    top.drawTextWrapped(12, 112, 232, 2, t.line3, pal.textMuted);
+
+    std::vector<StyledTextLine> lines;
+    top.appendWrapped(lines, t.heading, 224, pal.amber, FontSize::Small12, false);
+    top.appendWrapped(lines, t.line1, 224, pal.text, FontSize::Small12, false);
+    top.appendWrapped(lines, t.line2, 224, pal.text, FontSize::Small12, false);
+    top.appendWrapped(lines, t.line3, 224, pal.textMuted, FontSize::Small12, false);
+    bodyMaxScroll_ = top.drawScrollableLines(Rect{12, 42, 232, 94}, lines, bodyScroll_, pal);
 
     top.drawCard(Rect{6, 145, 244, 41}, pal.tealBg, pal.teal);
-    top.drawText(12, 149, t.exampleKo, pal.text);
-    top.drawText(12, 166, t.exampleEn, pal.textMuted);
+    top.drawTextClipped(12, 149, 232, t.exampleKo, pal.text);
+    top.drawTextClipped(12, 166, 232, t.exampleEn, pal.textMuted);
   }
 
   void renderBottom(AppContext& ctx, Canvas2D& bot) override {
@@ -166,15 +175,15 @@ public:
       bool hasB = parts.valid && parts.finalIdx > 0;
       std::string w = kBatchimSamples[sampleIdx_];
       std::string res = w + (hasB ? "이에요 · " : "예요 · ") + w + (hasB ? "은 · " : "는 · ") + w + (hasB ? "을" : "를");
-      bot.drawText(6, 102, res, hasB ? pal.teal : pal.amber);
+      bot.drawTextClipped(6, 102, 244, res, hasB ? pal.teal : pal.amber);
     } else {
       bot.drawCard(Rect{6, 34, 244, 74}, pal.surface, pal.border);
       bot.drawText(12, 42, "Study Tip:", pal.teal);
       bot.drawTextWrapped(12, 58, 232, 3,
-                          "Use tabs 1-6 or D-Pad Left/Right to step through one clear topic at a time.", pal.textMuted);
+                          "Use tabs 1-6 or D-Pad Left/Right for topics. D-Pad Up/Down scrolls long notes.", pal.textMuted);
     }
 
-    bot.drawButton(Rect{6, 118, 244, 28}, "♪ Hear Topic Example", pal.tealBg, pal.teal, pal.teal);
+    bot.drawButton(Rect{6, 118, 244, 28}, "♪ Hear Topic Example (X)", pal.tealBg, pal.teal, pal.teal);
     bot.drawButton(Rect{6, 154, 118, 30}, "← Prev Topic", pal.surface, pal.border, pal.text);
     bot.drawButton(Rect{132, 154, 118, 30}, "Next Topic →", pal.teal, pal.teal, pal.white);
   }
@@ -182,6 +191,8 @@ public:
 private:
   int topic_ = 0;
   int sampleIdx_ = 0;
+  int bodyScroll_ = 0;
+  int bodyMaxScroll_ = 0;
 };
 
 } // namespace

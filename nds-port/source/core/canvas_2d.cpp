@@ -16,18 +16,33 @@ Canvas2D::Canvas2D(FontEngine& font) : font_(font) {
 }
 
 void Canvas2D::clear(uint16_t color) {
+  clearClipRect();
   uint32_t pair = (static_cast<uint32_t>(color) << 16) | color;
   uint32_t* dst = reinterpret_cast<uint32_t*>(fb_);
   constexpr int count = (kScreenW * kScreenH) / 2;
   for (int i = 0; i < count; ++i) dst[i] = pair;
 }
 
+void Canvas2D::setClipRect(const Rect& r) {
+  clipX0_ = std::max(0, std::min(kScreenW, r.x));
+  clipY0_ = std::max(0, std::min(kScreenH, r.y));
+  clipX1_ = std::max(clipX0_, std::min(kScreenW, r.x + r.w));
+  clipY1_ = std::max(clipY0_, std::min(kScreenH, r.y + r.h));
+}
+
+void Canvas2D::clearClipRect() {
+  clipX0_ = 0;
+  clipY0_ = 0;
+  clipX1_ = kScreenW;
+  clipY1_ = kScreenH;
+}
+
 void Canvas2D::fillRect(int x, int y, int w, int h, uint16_t color) {
   if (w <= 0 || h <= 0) return;
-  int x0 = std::max(0, x);
-  int y0 = std::max(0, y);
-  int x1 = std::min(kScreenW, x + w);
-  int y1 = std::min(kScreenH, y + h);
+  int x0 = std::max(clipX0_, x);
+  int y0 = std::max(clipY0_, y);
+  int x1 = std::min(clipX1_, x + w);
+  int y1 = std::min(clipY1_, y + h);
   for (int py = y0; py < y1; ++py) {
     uint16_t* row = fb_ + py * kScreenW;
     for (int px = x0; px < x1; ++px) row[px] = color;
@@ -79,31 +94,21 @@ void Canvas2D::drawRing(int cx, int cy, int radius, int thickness, int percent,
   int rIn = std::max(1, radius - thickness);
   int rIn2 = rIn * rIn;
   int p = std::max(0, std::min(100, percent));
-  // Clockwise angle in 0..3600 tenths of a degree starting from 12 o'clock (pure integer!)
   int maxDeg10 = p * 36;
 
   auto angleDeg10 = [](int dx, int dy) -> int {
-    // 12 o'clock is (dx=0, dy<0) -> let x = dx, y = -dy so 12 o'clock is +y axis
     int x = dx;
     int y = -dy;
     if (x == 0 && y == 0) return 0;
     int ax = x < 0 ? -x : x;
     int ay = y < 0 ? -y : y;
-    // Fast integer atan approximation in 0..450 tenths of a degree for 0 <= min/max <= 1
     int mn = ax < ay ? ax : ay;
     int mx = ax > ay ? ax : ay;
     int oct = (450 * mn) / mx;
-    int deg = 0;
-    if (x >= 0 && y > 0) {
-      deg = (ax <= ay) ? oct : (900 - oct);
-    } else if (x > 0 && y <= 0) {
-      deg = (ay <= ax) ? (900 + oct) : (1800 - oct);
-    } else if (x <= 0 && y < 0) {
-      deg = (ax <= ay) ? (1800 + oct) : (2700 - oct);
-    } else {
-      deg = (ay <= ax) ? (2700 + oct) : (3600 - oct);
-    }
-    return deg;
+    if (x >= 0 && y > 0) return (ax <= ay) ? oct : (900 - oct);
+    if (x > 0 && y <= 0) return (ay <= ax) ? (900 + oct) : (1800 - oct);
+    if (x <= 0 && y < 0) return (ax <= ay) ? (1800 + oct) : (2700 - oct);
+    return (ay <= ax) ? (2700 + oct) : (3600 - oct);
   };
 
   for (int dy = -radius; dy <= radius; ++dy) {
@@ -115,6 +120,93 @@ void Canvas2D::drawRing(int cx, int cy, int radius, int thickness, int percent,
       }
     }
   }
+}
+
+std::string Canvas2D::truncateToWidth(std::string_view utf8, int maxW, FontSize size) {
+  if (maxW <= 0) return {};
+  if (font_.measureWidth(utf8, size) <= maxW) return std::string(utf8);
+
+  const std::string ell = "...";
+  int ellW = font_.measureWidth(ell, size);
+  int budget = std::max(0, maxW - ellW);
+
+  auto cps = utf8ToCodepoints(utf8);
+  std::string out;
+  int usedW = 0;
+  int box = (size == FontSize::Large16) ? 16 : 12;
+  for (uint32_t cp : cps) {
+    if (cp == '\n') break;
+    const CachedGlyph* g = font_.getGlyph(cp, size);
+    int adv = g ? g->advance : (box / 2);
+    if (usedW + adv > budget) break;
+    appendCodepointUtf8(out, cp);
+    usedW += adv;
+  }
+  while (!out.empty() && out.back() == ' ') out.pop_back();
+  if (ellW <= maxW) out += ell;
+  return out;
+}
+
+std::vector<std::string> Canvas2D::wrapLines(std::string_view utf8, int maxW, FontSize size) {
+  std::vector<std::string> lines;
+  if (utf8.empty() || maxW <= 0) return lines;
+
+  int box = (size == FontSize::Large16) ? 16 : 12;
+
+  auto pushWordOrBreak = [&](std::string& current, const std::string& word) {
+    if (word.empty()) return;
+    std::string cand = current.empty() ? word : (current + " " + word);
+    if (font_.measureWidth(cand, size) <= maxW) {
+      current = std::move(cand);
+      return;
+    }
+    if (!current.empty()) {
+      lines.push_back(std::move(current));
+      current.clear();
+    }
+    if (font_.measureWidth(word, size) <= maxW) {
+      current = word;
+      return;
+    }
+    // Single token wider than maxW (e.g. long Korean phrase or slash compound) — break cleanly by UTF-8 codepoint!
+    auto cps = utf8ToCodepoints(word);
+    std::string chunk;
+    int chunkW = 0;
+    for (uint32_t cp : cps) {
+      const CachedGlyph* g = font_.getGlyph(cp, size);
+      int adv = g ? g->advance : (box / 2);
+      if (!chunk.empty() && chunkW + adv > maxW) {
+        lines.push_back(std::move(chunk));
+        chunk.clear();
+        chunkW = 0;
+      }
+      appendCodepointUtf8(chunk, cp);
+      chunkW += adv;
+    }
+    current = std::move(chunk);
+  };
+
+  // Preserve explicit newlines while word-wrapping each paragraph
+  size_t pos = 0;
+  while (pos <= utf8.size()) {
+    size_t nl = utf8.find('\n', pos);
+    std::string_view para = (nl == std::string_view::npos)
+                                ? utf8.substr(pos)
+                                : utf8.substr(pos, nl - pos);
+    auto words = splitWhitespace(para);
+    if (words.empty()) {
+      if (nl != std::string_view::npos) lines.emplace_back();
+    } else {
+      std::string current;
+      for (const auto& w : words) {
+        pushWordOrBreak(current, w);
+      }
+      if (!current.empty()) lines.push_back(std::move(current));
+    }
+    if (nl == std::string_view::npos) break;
+    pos = nl + 1;
+  }
+  return lines;
 }
 
 int Canvas2D::drawText(int x, int y, std::string_view utf8, uint16_t color, FontSize size) {
@@ -129,18 +221,20 @@ int Canvas2D::drawText(int x, int y, std::string_view utf8, uint16_t color, Font
       curX += box / 2;
       continue;
     }
-    int idx = 0;
-    for (int row = 0; row < box; ++row) {
-      int py = y + row;
-      if (py < 0 || py >= kScreenH) {
-        idx += box;
-        continue;
-      }
-      uint16_t* dstRow = fb_ + py * kScreenW;
-      for (int col = 0; col < box; ++col, ++idx) {
-        if ((g->bitmap[idx >> 3] & (1u << (idx & 7))) != 0) {
-          int px = curX + col;
-          if (px >= 0 && px < kScreenW) dstRow[px] = color;
+    if (curX < clipX1_ && curX + box > clipX0_) {
+      int idx = 0;
+      for (int row = 0; row < box; ++row) {
+        int py = y + row;
+        if (py < clipY0_ || py >= clipY1_) {
+          idx += box;
+          continue;
+        }
+        uint16_t* dstRow = fb_ + py * kScreenW;
+        for (int col = 0; col < box; ++col, ++idx) {
+          if ((g->bitmap[idx >> 3] & (1u << (idx & 7))) != 0) {
+            int px = curX + col;
+            if (px >= clipX0_ && px < clipX1_) dstRow[px] = color;
+          }
         }
       }
     }
@@ -149,38 +243,197 @@ int Canvas2D::drawText(int x, int y, std::string_view utf8, uint16_t color, Font
   return curX - x;
 }
 
+int Canvas2D::drawTextClipped(int x, int y, int maxW, std::string_view utf8, uint16_t color, FontSize size) {
+  if (maxW <= 0) return 0;
+  std::string fitted = truncateToWidth(utf8, maxW, size);
+  int oldX0 = clipX0_, oldY0 = clipY0_, oldX1 = clipX1_, oldY1 = clipY1_;
+  clipX0_ = std::max(clipX0_, x);
+  clipX1_ = std::min(clipX1_, x + maxW);
+  int w = drawText(x, y, fitted, color, size);
+  clipX0_ = oldX0;
+  clipY0_ = oldY0;
+  clipX1_ = oldX1;
+  clipY1_ = oldY1;
+  return w;
+}
+
 void Canvas2D::drawTextCentered(const Rect& r, std::string_view utf8, uint16_t color, FontSize size) {
-  int w = font_.measureWidth(utf8, size);
-  int h = (size == FontSize::Large16) ? 16 : 12;
-  int x = r.x + (r.w - w) / 2;
-  int y = r.y + (r.h - h) / 2;
-  drawText(x, y, utf8, color, size);
+  int innerW = std::max(4, r.w - 4);
+  int oldX0 = clipX0_, oldY0 = clipY0_, oldX1 = clipX1_, oldY1 = clipY1_;
+  setClipRect(Rect{r.x + 1, r.y + 1, std::max(0, r.w - 2), std::max(0, r.h - 2)});
+
+  FontSize useSize = size;
+  int w = font_.measureWidth(utf8, useSize);
+  if (w > innerW && useSize == FontSize::Large16) {
+    useSize = FontSize::Small12;
+    w = font_.measureWidth(utf8, useSize);
+  }
+
+  int glyphH = (useSize == FontSize::Large16) ? 16 : 12;
+  if (w <= innerW) {
+    int x = r.x + (r.w - w) / 2;
+    int y = r.y + (r.h - glyphH) / 2;
+    drawText(x, y, utf8, color, useSize);
+  } else {
+    int lineH = font_.lineHeight(useSize);
+    int maxLines = std::max(1, (r.h - 2) / lineH);
+    if (maxLines >= 2) {
+      auto lines = wrapLines(utf8, innerW, useSize);
+      int showCount = std::min<int>(static_cast<int>(lines.size()), maxLines);
+      int totalH = showCount * lineH;
+      int startY = r.y + std::max(1, (r.h - totalH) / 2);
+      for (int i = 0; i < showCount; ++i) {
+        std::string line = lines[static_cast<size_t>(i)];
+        if (i == showCount - 1 && static_cast<int>(lines.size()) > showCount) {
+          line = truncateToWidth(line + "...", innerW, useSize);
+        }
+        int lw = font_.measureWidth(line, useSize);
+        int lx = r.x + std::max(2, (r.w - lw) / 2);
+        drawText(lx, startY + i * lineH, line, color, useSize);
+      }
+    } else {
+      std::string fitted = truncateToWidth(utf8, innerW, useSize);
+      int lw = font_.measureWidth(fitted, useSize);
+      int x = r.x + std::max(2, (r.w - lw) / 2);
+      int y = r.y + (r.h - glyphH) / 2;
+      drawText(x, y, fitted, color, useSize);
+    }
+  }
+
+  clipX0_ = oldX0;
+  clipY0_ = oldY0;
+  clipX1_ = oldX1;
+  clipY1_ = oldY1;
 }
 
 int Canvas2D::drawTextWrapped(int x, int y, int maxW, int maxLines, std::string_view utf8,
                               uint16_t color, FontSize size) {
-  int lineH = font_.lineHeight(size);
-  auto words = splitWhitespace(utf8);
-  if (words.empty()) return 0;
+  if (maxW <= 0 || maxLines <= 0) return 0;
+  auto lines = wrapLines(utf8, maxW, size);
+  if (lines.empty()) return 0;
 
-  int linesDrawn = 0;
-  std::string current;
-  for (size_t i = 0; i < words.size(); ++i) {
-    std::string candidate = current.empty() ? words[i] : (current + " " + words[i]);
-    if (font_.measureWidth(candidate, size) <= maxW || current.empty()) {
-      current = std::move(candidate);
-    } else {
-      drawText(x, y + linesDrawn * lineH, current, color, size);
-      linesDrawn++;
-      if (linesDrawn >= maxLines) return linesDrawn;
-      current = words[i];
+  int lineH = font_.lineHeight(size);
+  int showCount = std::min<int>(static_cast<int>(lines.size()), maxLines);
+  int oldX0 = clipX0_, oldY0 = clipY0_, oldX1 = clipX1_, oldY1 = clipY1_;
+  clipX0_ = std::max(clipX0_, x);
+  clipX1_ = std::min(clipX1_, x + maxW);
+
+  for (int i = 0; i < showCount; ++i) {
+    std::string line = lines[static_cast<size_t>(i)];
+    if (i == showCount - 1 && static_cast<int>(lines.size()) > showCount) {
+      line = truncateToWidth(line + "...", maxW, size);
+    }
+    drawText(x, y + i * lineH, line, color, size);
+  }
+
+  clipX0_ = oldX0;
+  clipY0_ = oldY0;
+  clipX1_ = oldX1;
+  clipY1_ = oldY1;
+  return showCount;
+}
+
+void Canvas2D::appendWrapped(std::vector<StyledTextLine>& out, std::string_view utf8, int maxW,
+                             uint16_t color, FontSize size, bool centered) {
+  auto wrapped = wrapLines(utf8, maxW, size);
+  for (auto& ln : wrapped) {
+    out.push_back(StyledTextLine{std::move(ln), color, size, centered});
+  }
+}
+
+int Canvas2D::drawScrollableLines(const Rect& box, const std::vector<StyledTextLine>& lines,
+                                  int& scrollLine, const ThemePalette& pal) {
+  if (box.w <= 8 || box.h <= 8 || lines.empty()) {
+    scrollLine = 0;
+    return 0;
+  }
+
+  int totalH = 0;
+  for (const auto& ln : lines) {
+    totalH += font_.lineHeight(ln.size);
+  }
+
+  bool needsScroll = (totalH > box.h);
+  int maxScroll = 0;
+  if (needsScroll) {
+    // Compute the smallest starting line index from which all remaining lines fit in box.h
+    int tailH = 0;
+    int firstFitFromEnd = static_cast<int>(lines.size()) - 1;
+    for (int i = static_cast<int>(lines.size()) - 1; i >= 0; --i) {
+      int lh = font_.lineHeight(lines[static_cast<size_t>(i)].size);
+      if (tailH + lh > box.h && i < static_cast<int>(lines.size()) - 1) break;
+      tailH += lh;
+      firstFitFromEnd = i;
+    }
+    maxScroll = std::max(1, firstFitFromEnd);
+  }
+
+  if (scrollLine < 0) scrollLine = 0;
+  if (scrollLine > maxScroll) scrollLine = maxScroll;
+
+  int textAreaW = needsScroll ? std::max(8, box.w - 8) : box.w;
+  int oldX0 = clipX0_, oldY0 = clipY0_, oldX1 = clipX1_, oldY1 = clipY1_;
+  setClipRect(Rect{box.x, box.y, textAreaW, box.h});
+
+  int curY = box.y;
+  for (int i = scrollLine; i < static_cast<int>(lines.size()); ++i) {
+    const auto& ln = lines[static_cast<size_t>(i)];
+    int lh = font_.lineHeight(ln.size);
+    if (curY >= box.y + box.h) break;
+    int drawX = box.x;
+    if (ln.centered) {
+      int lw = font_.measureWidth(ln.text, ln.size);
+      drawX = box.x + std::max(0, (textAreaW - lw) / 2);
+    }
+    drawText(drawX, curY, ln.text, ln.color, ln.size);
+    curY += lh;
+  }
+
+  clipX0_ = oldX0;
+  clipY0_ = oldY0;
+  clipX1_ = oldX1;
+  clipY1_ = oldY1;
+
+  if (needsScroll) {
+    int barX = box.x + box.w - 5;
+    int trackY = box.y + 5;
+    int trackH = std::max(8, box.h - 10);
+    // Up arrow (3px triangle)
+    uint16_t upCol = (scrollLine > 0) ? pal.teal : pal.borderStrong;
+    putPixel(barX + 1, box.y + 1, upCol);
+    fillRect(barX, box.y + 2, 3, 1, upCol);
+    // Down arrow (3px triangle)
+    uint16_t dnCol = (scrollLine < maxScroll) ? pal.teal : pal.borderStrong;
+    fillRect(barX, box.y + box.h - 3, 3, 1, dnCol);
+    putPixel(barX + 1, box.y + box.h - 2, dnCol);
+    // Track + thumb
+    fillRect(barX, trackY, 3, trackH, pal.surfaceAlt);
+    int thumbH = std::max(6, (trackH * box.h) / std::max(box.h, totalH));
+    if (thumbH > trackH) thumbH = trackH;
+    int thumbY = trackY + ((trackH - thumbH) * scrollLine) / std::max(1, maxScroll);
+    fillRect(barX, thumbY, 3, thumbH, pal.teal);
+  }
+
+  return maxScroll;
+}
+
+int Canvas2D::drawScrollableText(const Rect& box, std::string_view utf8, uint16_t color,
+                                 FontSize preferredSize, int& scrollLine,
+                                 const ThemePalette& pal, bool centered) {
+  FontSize useSize = preferredSize;
+  int availW = std::max(8, box.w - 8);
+  if (useSize == FontSize::Large16) {
+    auto testLines = wrapLines(utf8, box.w, FontSize::Large16);
+    int needH = static_cast<int>(testLines.size()) * font_.lineHeight(FontSize::Large16);
+    if (needH > box.h) {
+      useSize = FontSize::Small12;
     }
   }
-  if (!current.empty() && linesDrawn < maxLines) {
-    drawText(x, y + linesDrawn * lineH, current, color, size);
-    linesDrawn++;
-  }
-  return linesDrawn;
+  auto testSmall = wrapLines(utf8, box.w, useSize);
+  bool overflows = static_cast<int>(testSmall.size()) * font_.lineHeight(useSize) > box.h;
+  std::vector<StyledTextLine> styled;
+  appendWrapped(styled, utf8, overflows ? availW : box.w, color, useSize, centered);
+  return drawScrollableLines(box, styled, scrollLine, pal);
 }
 
 void Canvas2D::drawButton(const Rect& r, std::string_view label, uint16_t bg, uint16_t border,
@@ -196,8 +449,7 @@ void Canvas2D::drawStudyHeader(std::string_view title, int idx, int total, int s
   int pct = total > 0 ? ((idx * 100) / total) : 0;
   drawProgressBar(0, 0, kScreenW, 2, pct, pal.teal, pal.surfaceAlt);
 
-  drawText(6, 4, title, pal.text, FontSize::Small12);
-
+  int statW = 0;
   if (total > 0) {
     char statBuf[48];
     int disp = std::min(idx + 1, total);
@@ -206,9 +458,11 @@ void Canvas2D::drawStudyHeader(std::string_view title, int idx, int total, int s
     } else {
       std::snprintf(statBuf, sizeof(statBuf), "%d/%d  %d OK", disp, total, score);
     }
-    int sw = font_.measureWidth(statBuf, FontSize::Small12);
-    drawText(kScreenW - sw - 6, 4, statBuf, pal.teal, FontSize::Small12);
+    statW = font_.measureWidth(statBuf, FontSize::Small12);
+    drawText(kScreenW - statW - 6, 4, statBuf, pal.teal, FontSize::Small12);
   }
+  int titleMaxW = (statW > 0) ? std::max(40, kScreenW - statW - 18) : (kScreenW - 12);
+  drawTextClipped(6, 4, titleMaxW, title, pal.text, FontSize::Small12);
 }
 
 void Canvas2D::blitToVram(uint16_t* vramDest) const {

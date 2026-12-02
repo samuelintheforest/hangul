@@ -130,14 +130,53 @@ void HangulImeWidget::draw(Canvas2D& c,
                            bool disabled,
                            bool allowHint,
                            const char* submitLabel) const {
-  // Input bar
+  // Input bar (auto-scrolls horizontally so long Korean sentences never overflow off-screen!)
   Rect box{3, static_cast<int16_t>(yOrigin), 250, 22};
   c.drawCard(box, pal.surface, disabled ? pal.border : pal.teal);
   std::string current = ime_.text();
   if (current.empty()) {
-    c.drawText(8, yOrigin + 5, "Tap Korean keys below...", pal.textMuted, FontSize::Small12);
+    c.drawTextClipped(8, yOrigin + 5, 240, "Tap Korean keys below...", pal.textMuted, FontSize::Small12);
   } else {
-    c.drawText(8, yOrigin + 3, current, pal.text, FontSize::Large16);
+    c.setClipRect(Rect{box.x + 3, box.y + 1, box.w - 6, box.h - 2});
+    // Measure width by keeping the rightmost characters visible when input exceeds box width
+    FontSize sz = FontSize::Large16;
+    auto cps = utf8ToCodepoints(current);
+    // Estimate width conservatively (16px/Hangul, 8px/ASCII) and trim leading chars if needed
+    int maxChars = 14;
+    if (static_cast<int>(cps.size()) > maxChars) {
+      sz = FontSize::Small12;
+      maxChars = 19;
+    }
+    std::string visible = current;
+    bool clippedLeft = false;
+    if (static_cast<int>(cps.size()) > maxChars) {
+      clippedLeft = true;
+      visible.clear();
+      for (size_t i = cps.size() - static_cast<size_t>(maxChars); i < cps.size(); ++i) {
+        uint32_t cp = cps[i];
+        if (cp < 0x80u) visible.push_back(static_cast<char>(cp));
+        else if (cp < 0x800u) {
+          visible.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+          visible.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        } else {
+          visible.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+          visible.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+          visible.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+        }
+      }
+    }
+    int drawX = 8;
+    if (clippedLeft) {
+      c.drawText(6, yOrigin + 5, "<", pal.amber, FontSize::Small12);
+      drawX = 14;
+    }
+    int drawY = (sz == FontSize::Large16) ? (yOrigin + 3) : (yOrigin + 5);
+    int w = c.drawText(drawX, drawY, visible, pal.text, sz);
+    // Subtle caret bar at end of input
+    if (!disabled) {
+      c.fillRect(drawX + w + 1, yOrigin + 4, 2, 14, pal.teal);
+    }
+    c.clearClipRect();
   }
 
   // Row 0

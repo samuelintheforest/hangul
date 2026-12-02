@@ -21,17 +21,21 @@ extern "C" {
 #define HANGU_SND_STOP       2u
 
 typedef struct {
-  volatile uint32_t magic;       // HANGU_IPC_MAGIC once ARM7 loop is live
-  volatile uint32_t frameCount;  // increments every ARM7 VBlank
-  volatile uint16_t keyxy;       // raw REG_KEYXY (0x04000136), active-low bits
-  volatile uint16_t penDown;     // 1 when touchscreen pressed, 0 otherwise
-  volatile uint16_t rawX;        // 12-bit TSC X (0..4095)
-  volatile uint16_t rawY;        // 12-bit TSC Y (0..4095)
-  volatile uint16_t px;          // calibrated screen X (0..255)
-  volatile uint16_t py;          // calibrated screen Y (0..191)
-  volatile uint16_t calSource;   // 1=0x027FFC80, 2=0x02FFFC80, 3=linear fallback
-  volatile uint16_t reserved;
-  volatile uint32_t pad[2];
+  volatile uint32_t magic;       // 0..3:  HANGU_IPC_MAGIC once ARM7 loop is live
+  volatile uint32_t frameCount;  // 4..7:  increments every ARM7 VBlank
+  volatile uint16_t keyxy;       // 8..9:  raw REG_KEYXY (0x04000136), active-low bits
+  volatile uint16_t penDown;     // 10..11: 1 when touchscreen pressed, 0 otherwise
+  volatile uint16_t rawX;        // 12..13: 12-bit TSC X (0..4095)
+  volatile uint16_t rawY;        // 14..15: 12-bit TSC Y (0..4095)
+  volatile uint16_t px;          // 16..17: calibrated screen X (0..255)
+  volatile uint16_t py;          // 18..19: calibrated screen Y (0..191)
+  volatile uint16_t calSource;   // 20..21: 1=0x027FFC80, 2=0x02FFFC80, 3=linear fallback
+  volatile uint16_t rtcYear;     // 22..23: full year (e.g. 2026) from DS RTC
+  volatile uint32_t rtcUnixTime; // 24..27: UTC epoch seconds from DS RTC
+  volatile uint8_t  rtcMonth;    // 28: 1..12
+  volatile uint8_t  rtcDay;      // 29: 1..31
+  volatile uint8_t  rtcHour;     // 30: 0..23
+  volatile uint8_t  rtcMinute;   // 31: 0..59
 } HanguArm7To9;
 
 typedef struct {

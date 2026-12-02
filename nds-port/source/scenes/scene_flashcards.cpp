@@ -26,13 +26,16 @@ public:
     if (advanceFrames_ > 0) {
       advanceFrames_--;
       if (advanceFrames_ == 6) {
-        curIdx_++;
+        if (curIdx_ + 1 < static_cast<int>(deck_.size())) curIdx_++;
         flipped_ = false;
         writeChecked_ = false;
         writeOk_ = false;
+        cardScroll_ = 0;
+        cardMaxScroll_ = 0;
         syncIme(ctx);
       }
-      if (advanceFrames_ == 0 && ctx.progress.settings().autoPlayAudio && !writeMode_ && krFront_) {
+      if (advanceFrames_ == 0 && curIdx_ < static_cast<int>(deck_.size()) &&
+          ctx.progress.settings().autoPlayAudio && !writeMode_ && krFront_) {
         speakCard(ctx, deck_[curIdx_]);
       }
       return;
@@ -41,6 +44,8 @@ public:
     const VocabEntry* card = deck_[curIdx_];
     if (in.keysDown & (1u << 2)) { ctx.navigateTo(SceneId::Dashboard); return; }
     if (in.keysDown & (1u << 10)) { speakCard(ctx, card); }
+    if (in.keysDown & (1u << 6)) { if (cardScroll_ > 0) cardScroll_--; }
+    if (in.keysDown & (1u << 7)) { if (cardScroll_ < cardMaxScroll_) cardScroll_++; }
     if (in.keysDown & (1u << 0)) { // A = Flip (or confirm written card)
       if (writeMode_ && writeChecked_ && flipped_) { gradeCard(ctx, writeOk_); return; }
       if (!writeMode_) { toggleFlip(ctx); return; }
@@ -100,41 +105,60 @@ public:
     top.drawCard(cardRect, pal.surface, showBack ? pal.teal : pal.border);
     if (halfW < 85) return; // Zero-peek: hide text while card edge-flips!
 
-    top.drawText(cardRect.x + 8, 34, card->category + " · " + getStatusLabel(wp.status), pal.textMuted);
+    top.drawTextClipped(cardRect.x + 8, 34, 138, card->category + " · " + getStatusLabel(wp.status), pal.textMuted);
 
     if (!showBack) {
+      std::vector<StyledTextLine> fLines;
       if (!writeMode_ && krFront_) {
-        top.drawTextCentered(Rect{cardRect.x + 6, 68, cardRect.w - 12, 24},
-                             ctx.progress.preferredKorean(*card), pal.text, FontSize::Large16);
+        std::string ko = ctx.progress.preferredKorean(*card);
+        FontSize koSz = (ctx.font.measureWidth(ko, FontSize::Large16) <= cardRect.w - 20)
+                            ? FontSize::Large16
+                            : FontSize::Small12;
+        top.appendWrapped(fLines, ko, cardRect.w - 22, pal.text, koSz, true);
         if (ctx.progress.settings().showRomanization && !card->romanization.empty()) {
-          top.drawTextCentered(Rect{cardRect.x + 6, 98, cardRect.w - 12, 16},
-                               "[" + card->romanization + "]", pal.textMuted);
+          top.appendWrapped(fLines, "[" + card->romanization + "]", cardRect.w - 22, pal.textMuted, FontSize::Small12, true);
         }
       } else {
-        top.drawTextWrapped(cardRect.x + 12, 74, cardRect.w - 24, 3, card->english, pal.text, FontSize::Large16);
+        auto testL = top.wrapLines(card->english, cardRect.w - 22, FontSize::Large16);
+        FontSize enSz = (testL.size() <= 4) ? FontSize::Large16 : FontSize::Small12;
+        top.appendWrapped(fLines, card->english, cardRect.w - 22, pal.text, enSz, true);
       }
+      cardMaxScroll_ = top.drawScrollableLines(Rect{cardRect.x + 8, 56, cardRect.w - 16, 102}, fLines, cardScroll_, pal);
       top.drawTextCentered(Rect{cardRect.x + 6, 164, cardRect.w - 12, 14},
-                           writeMode_ ? "Type Korean on bottom screen" : "Tap FLIP or press A", pal.textMuted);
+                           cardMaxScroll_ > 0
+                               ? "D-Pad Up/Down: scroll · A: Flip"
+                               : (writeMode_ ? "Type Korean on bottom screen" : "Tap FLIP or press A"),
+                           pal.textMuted);
     } else {
       if (writeMode_ && writeChecked_) {
         top.drawText(cardRect.x + 150, 34, writeOk_ ? "✓ Written OK" : "✕ Check",
                      writeOk_ ? pal.emerald : pal.red);
       }
+      std::vector<StyledTextLine> bLines;
+      int w = cardRect.w - 22;
       if (!writeMode_ && krFront_) {
-        top.drawTextWrapped(cardRect.x + 10, 52, cardRect.w - 20, 2, card->english, pal.text, FontSize::Large16);
+        auto testL = top.wrapLines(card->english, w, FontSize::Large16);
+        FontSize enSz = (testL.size() <= 2) ? FontSize::Large16 : FontSize::Small12;
+        top.appendWrapped(bLines, card->english, w, pal.text, enSz, false);
       } else {
-        top.drawTextCentered(Rect{cardRect.x + 6, 52, cardRect.w - 12, 22},
-                             ctx.progress.preferredKorean(*card), pal.teal, FontSize::Large16);
+        std::string ko = ctx.progress.preferredKorean(*card);
+        FontSize koSz = (ctx.font.measureWidth(ko, FontSize::Large16) <= w)
+                            ? FontSize::Large16
+                            : FontSize::Small12;
+        top.appendWrapped(bLines, ko, w, pal.teal, koSz, false);
       }
       if (!card->presentPolite.empty() && !card->pastPolite.empty()) {
         std::string forms = card->korean + " · " + card->presentPolite + " · " + card->pastPolite;
-        top.drawTextWrapped(cardRect.x + 10, 86, cardRect.w - 20, 2, forms, pal.amber);
+        top.appendWrapped(bLines, forms, w, pal.amber, FontSize::Small12, false);
       }
       if (!card->exampleKo.empty()) {
-        top.drawHLine(cardRect.x + 8, 118, cardRect.w - 16, pal.border);
-        top.drawTextWrapped(cardRect.x + 10, 124, cardRect.w - 20, 2, card->exampleKo, pal.text);
-        top.drawTextWrapped(cardRect.x + 10, 154, cardRect.w - 20, 2, card->exampleEn, pal.textMuted);
+        bLines.push_back(StyledTextLine{"---", pal.borderStrong, FontSize::Small12, false});
+        top.appendWrapped(bLines, card->exampleKo, w, pal.text, FontSize::Small12, false);
       }
+      if (!card->exampleEn.empty()) {
+        top.appendWrapped(bLines, card->exampleEn, w, pal.textMuted, FontSize::Small12, false);
+      }
+      cardMaxScroll_ = top.drawScrollableLines(Rect{cardRect.x + 8, 50, cardRect.w - 16, 128}, bLines, cardScroll_, pal);
     }
   }
 
@@ -172,6 +196,8 @@ private:
   bool writeChecked_ = false;
   bool writeOk_ = false;
   int advanceFrames_ = 0;
+  int cardScroll_ = 0;
+  int cardMaxScroll_ = 0;
 
   std::vector<const VocabEntry*> deck_;
   int curIdx_ = 0;
@@ -235,6 +261,8 @@ private:
 
   void toggleFlip(AppContext& ctx) {
     flipped_ = !flipped_;
+    cardScroll_ = 0;
+    cardMaxScroll_ = 0;
     if (flipped_ && ctx.progress.settings().autoPlayAudio) {
       speakCard(ctx, deck_[curIdx_]);
     }
@@ -265,6 +293,8 @@ private:
       curIdx_++;
       writeChecked_ = false;
       writeOk_ = false;
+      cardScroll_ = 0;
+      cardMaxScroll_ = 0;
       syncIme(ctx);
       if (ctx.progress.settings().autoPlayAudio && !writeMode_ && krFront_) speakCard(ctx, deck_[curIdx_]);
     } else {
