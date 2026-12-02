@@ -251,7 +251,7 @@ private:
         if (e && !e->presentPolite.empty() && !e->pastPolite.empty()) pool.push_back(e);
       }
     } else {
-      pool = ctx.progress.filterEntries(allConj);
+      pool = ctx.progress.filterEntries(allConj, ctx.currentEpochSec());
     }
     if (pool.empty()) pool = allConj;
 

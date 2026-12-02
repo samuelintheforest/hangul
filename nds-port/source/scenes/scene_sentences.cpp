@@ -335,7 +335,7 @@ private:
         if (e && splitWhitespace(e->exampleKo).size() >= 2) pool.push_back(e);
       }
     } else {
-      pool = ctx.progress.filterEntries(allSent);
+      pool = ctx.progress.filterEntries(allSent, ctx.currentEpochSec());
     }
     if (pool.empty()) pool = allSent;
 

@@ -235,7 +235,7 @@ private:
         if (const VocabEntry* e = ctx.vocab.findByIndex(idx)) pool.push_back(e);
       }
     } else {
-      pool = ctx.progress.filterEntries(ctx.vocab.entries());
+      pool = ctx.progress.filterEntries(ctx.vocab.entries(), ctx.currentEpochSec());
       if (pool.empty()) {
         for (const auto& e : ctx.vocab.entries()) pool.push_back(&e);
       }
