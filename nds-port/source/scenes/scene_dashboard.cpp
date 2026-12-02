@@ -185,64 +185,101 @@ public:
     uint32_t nowSec = ctx.currentEpochSec();
     top.clear(pal.canvas);
 
-    // Header
-    top.fillRect(0, 0, kScreenW, 24, pal.surface);
-    top.drawHLine(0, 23, kScreenW, pal.border);
-    top.drawCard(Rect{6, 3, 18, 18}, pal.teal, pal.teal);
-    top.drawText(9, 6, "한", pal.white, FontSize::Small12);
-    top.drawText(28, 6, "HANGU DS", pal.text, FontSize::Small12);
+    // Header (y=0..21)
+    top.fillRect(0, 0, kScreenW, 22, pal.surface);
+    top.drawHLine(0, 21, kScreenW, pal.border);
+    top.drawCard(Rect{6, 2, 18, 17}, pal.teal, pal.teal);
+    top.drawText(9, 5, "한", pal.white, FontSize::Small12);
+    top.drawText(28, 5, "HANGU DS", pal.text, FontSize::Small12);
 
     int hh = 0, mm = 0, ss = 0;
     ctx.currentTimeHms(hh, mm, ss);
     char clkBuf[16];
     std::snprintf(clkBuf, sizeof(clkBuf), "%02d:%02d:%02d", hh, mm, ss);
     int clkW = ctx.font.measureWidth(clkBuf, FontSize::Small12);
-    top.drawText(kScreenW - clkW - 8, 6, clkBuf, pal.teal, FontSize::Small12);
+    top.drawText(kScreenW - clkW - 8, 5, clkBuf, pal.teal, FontSize::Small12);
 
-    // Mastery Stats
+    // Compute ALL + 5 Subcategory stats (Nouns, Numbers, Verbs, Adjectives, Others)
+    auto total = ctx.progress.computeStatsAll(ctx.vocab.entries(), nowSec);
+    auto nouns = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Noun"), nowSec);
+    auto nums = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Number & Counter"), nowSec);
     auto verbs = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Verb"), nowSec);
     auto adjs = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Adjective"), nowSec);
-    auto nums = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Number & Counter"), nowSec);
-    auto total = ctx.progress.computeStatsAll(ctx.vocab.entries(), nowSec);
 
-    top.drawCard(Rect{6, 30, 244, 62}, pal.surface, pal.border);
-    top.drawText(14, 35, "VERBS MASTERY (LEARN+SRS)", pal.teal, FontSize::Small12);
+    std::vector<const VocabEntry*> otherPtrs;
+    for (const auto& e : ctx.vocab.entries()) {
+      if (e.category != "Noun" && e.category != "Number & Counter" &&
+          e.category != "Verb" && e.category != "Adjective") {
+        otherPtrs.push_back(&e);
+      }
+    }
+    auto others = ctx.progress.computeStats(otherPtrs, nowSec);
+
+    // Distinct 4-state bar colors so every state pops clearly at a glance:
+    // State 3 Learned = Emerald (green), State 2 Known = Sky Blue, State 1 Familiar = Amber, State 0 New = Track bg
+    const uint16_t colKnown = ctx.progress.settings().darkTheme
+                                  ? rgb555(56, 189, 248)
+                                  : rgb555(2, 132, 199);
+
+    // Compact ALL Mastery Card (y=25..77, height 53px) with thick 9px 4-state bar
+    top.drawCard(Rect{6, 25, 244, 53}, pal.surface, pal.border);
+    top.drawText(12, 29, "ALL", pal.teal, FontSize::Small12);
+
     char vBuf[48];
-    std::snprintf(vBuf, sizeof(vBuf), "%d / %d Learned", verbs.mastered, verbs.total);
-    top.drawText(14, 50, vBuf, pal.text, FontSize::Large16);
-    std::snprintf(vBuf, sizeof(vBuf), "Full:%d Knw:%d Fam:%d New:%d",
-                  verbs.fullyMastered, verbs.known, verbs.familiar, verbs.fresh);
-    top.drawText(14, 73, vBuf, pal.amber, FontSize::Small12);
+    std::snprintf(vBuf, sizeof(vBuf), "%d/%d Learned", total.mastered, total.total);
+    top.drawText(40, 29, vBuf, pal.text, FontSize::Small12);
 
-    top.drawRing(218, 61, 22, 5, verbs.percentage(), pal.teal, pal.surfaceAlt);
-    std::snprintf(vBuf, sizeof(vBuf), "%d%%", verbs.percentage());
-    top.drawTextCentered(Rect{196, 54, 44, 14}, vBuf, pal.text, FontSize::Small12);
+    // Color-coded 4-state counts matching the 4 progress bar colors
+    int sx = 12;
+    std::snprintf(vBuf, sizeof(vBuf), "L:%d ", total.mastered);
+    sx += top.drawText(sx, 45, vBuf, pal.emerald, FontSize::Small12);
+    std::snprintf(vBuf, sizeof(vBuf), "K:%d ", total.known);
+    sx += top.drawText(sx, 45, vBuf, colKnown, FontSize::Small12);
+    std::snprintf(vBuf, sizeof(vBuf), "F:%d ", total.familiar);
+    sx += top.drawText(sx, 45, vBuf, pal.amber, FontSize::Small12);
+    std::snprintf(vBuf, sizeof(vBuf), "N:%d", total.fresh);
+    top.drawTextClipped(sx, 45, 200 - sx, vBuf, pal.textMuted, FontSize::Small12);
 
-    // Secondary 3 trackers
+    // Compact percentage ring on right of ALL card
+    top.drawRing(226, 44, 16, 3, total.percentage(), pal.emerald, pal.surfaceAlt);
+    std::snprintf(vBuf, sizeof(vBuf), "%d%%", total.percentage());
+    top.drawTextCentered(Rect{206, 38, 40, 12}, vBuf, pal.text, FontSize::Small12);
+
+    // Thicker 9px 4-state ALL progress bar at bottom of ALL card
+    top.strokeRect(11, 62, 234, 11, pal.border);
+    top.drawMasteryBar(12, 63, 232, 9,
+                       total.mastered, total.known, total.familiar, total.total,
+                       pal.emerald, colKnown, pal.amber, pal.surfaceAlt);
+
+    // 5 Slim Subcategory Rows (y=81..164, 5 x 15px cards with 2px gap)
     struct RowStat { const char* lbl; CategoryStats st; };
-    RowStat rows[3] = {
-        {"Adjectives", adjs},
+    RowStat rows[5] = {
+        {"Nouns", nouns},
         {"Numbers", nums},
-        {"Total Deck", total},
+        {"Verbs", verbs},
+        {"Adjectives", adjs},
+        {"Others", others},
     };
-    for (int i = 0; i < 3; ++i) {
-      int y = 98 + i * 22;
-      top.drawCard(Rect{6, static_cast<int16_t>(y), 244, 19}, pal.surface, pal.border);
-      top.drawText(12, y + 3, rows[i].lbl, pal.text, FontSize::Small12);
-      int learnPct = rows[i].st.total > 0 ? (rows[i].st.learning * 100) / rows[i].st.total : 0;
-      top.drawDualBar(86, y + 6, 108, 7, rows[i].st.percentage(), learnPct, pal.teal, pal.amber, pal.surfaceAlt);
+    for (int i = 0; i < 5; ++i) {
+      int y = 81 + i * 17;
+      top.drawCard(Rect{6, static_cast<int16_t>(y), 244, 15}, pal.surface, pal.border);
+      top.drawTextClipped(10, y + 2, 72, rows[i].lbl, pal.text, FontSize::Small12);
+      top.drawMasteryBar(84, y + 5, 112, 5,
+                         rows[i].st.mastered, rows[i].st.known, rows[i].st.familiar, rows[i].st.total,
+                         pal.emerald, colKnown, pal.amber, pal.surfaceAlt);
       std::snprintf(vBuf, sizeof(vBuf), "%d/%d", rows[i].st.mastered, rows[i].st.total);
-      top.drawText(200, y + 3, vBuf, pal.textMuted, FontSize::Small12);
+      int nw = ctx.font.measureWidth(vBuf, FontSize::Small12);
+      top.drawText(246 - nw, y + 2, vBuf, pal.textMuted, FontSize::Small12);
     }
 
-    // Bottom SRS & active deck + Save status strip on Top Screen
+    // Bottom SRS & active deck + Save status strip on Top Screen (y=169..187)
     auto filtered = ctx.progress.filterEntries(ctx.vocab.entries(), nowSec);
     char foot[72];
     std::snprintf(foot, sizeof(foot), "Due:%d | Lch:%d | Dk:%d | Sav:%s",
                   total.due, total.leeches, static_cast<int>(filtered.size()),
                   ctx.saveStatusLabel());
-    top.drawCard(Rect{6, 168, 244, 19}, pal.surfaceAlt, pal.border);
-    top.drawTextClipped(10, 171, 236, foot, pal.textMuted, FontSize::Small12);
+    top.drawCard(Rect{6, 169, 244, 19}, pal.surfaceAlt, pal.border);
+    top.drawTextClipped(10, 172, 236, foot, pal.textMuted, FontSize::Small12);
   }
 
   void renderBottom(AppContext& ctx, Canvas2D& bot) override {

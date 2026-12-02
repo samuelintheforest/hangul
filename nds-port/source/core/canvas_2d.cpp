@@ -88,6 +88,42 @@ void Canvas2D::drawDualBar(int x, int y, int w, int h, int pctA, int pctB,
   if (wB > 0) fillRect(x + wA, y, wB, h, colB);
 }
 
+void Canvas2D::drawMasteryBar(int x, int y, int w, int h,
+                              int countMastered, int countKnown, int countFamiliar, int total,
+                              uint16_t colMastered, uint16_t colKnown, uint16_t colFamiliar, uint16_t colNewBg) {
+  if (w <= 0 || h <= 0) return;
+  fillRect(x, y, w, h, colNewBg);
+  if (total <= 0) return;
+
+  auto segW = [&](int c) -> int {
+    if (c <= 0) return 0;
+    int px = (w * c + total / 2) / total;
+    return std::max(2, px); // Keep non-zero progress visible even on 1/374 words
+  };
+
+  int wM = segW(countMastered);
+  int wK = segW(countKnown);
+  int wF = segW(countFamiliar);
+
+  // Clamp total filled width cleanly inside w
+  int sum = wM + wK + wF;
+  if (sum > w) {
+    int excess = sum - w;
+    int cutF = std::min(excess, std::max(0, wF - (countFamiliar > 0 ? 1 : 0)));
+    wF -= cutF;
+    excess -= cutF;
+    int cutK = std::min(excess, std::max(0, wK - (countKnown > 0 ? 1 : 0)));
+    wK -= cutK;
+    excess -= cutK;
+    if (excess > 0) wM = std::max(0, wM - excess);
+  }
+
+  int curX = x;
+  if (wM > 0) { fillRect(curX, y, wM, h, colMastered); curX += wM; }
+  if (wK > 0) { fillRect(curX, y, wK, h, colKnown); curX += wK; }
+  if (wF > 0) { fillRect(curX, y, wF, h, colFamiliar); }
+}
+
 void Canvas2D::drawRing(int cx, int cy, int radius, int thickness, int percent,
                         uint16_t fg, uint16_t bg) {
   int rOut2 = radius * radius;

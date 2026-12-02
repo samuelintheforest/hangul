@@ -34,6 +34,9 @@ public:
   void drawVLine(int x, int y, int h, uint16_t color);
   void drawProgressBar(int x, int y, int w, int h, int percent, uint16_t fg, uint16_t bg);
   void drawDualBar(int x, int y, int w, int h, int pctA, int pctB, uint16_t colA, uint16_t colB, uint16_t bg);
+  // 4-state mastery bar: state3 (Learned/Mastered), state2 (Known), state1 (Familiar), state0 (Unseen bg)
+  void drawMasteryBar(int x, int y, int w, int h, int countMastered, int countKnown, int countFamiliar, int total,
+                      uint16_t colMastered, uint16_t colKnown, uint16_t colFamiliar, uint16_t colNewBg);
   void drawRing(int cx, int cy, int radius, int thickness, int percent, uint16_t fg, uint16_t bg);
 
   // UTF-8 safe pixel-width wrapping (handles newlines AND breaks overly long single words cleanly)
