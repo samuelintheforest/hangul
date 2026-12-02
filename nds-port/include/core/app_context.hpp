@@ -124,6 +124,23 @@ struct AppContext {
     d = 1;
   }
 
+  void currentTimeHms(int& hh, int& mm, int& ss) const {
+#ifdef ARM9
+    HanguArm7To9* arm7In = HANGU_ARM7_TO_9;
+    DC_InvalidateRange(arm7In, sizeof(HanguArm7To9));
+    if (arm7In->magic == HANGU_IPC_MAGIC && arm7In->rtcUnixTime > 1000000000u) {
+      hh = arm7In->rtcHour;
+      mm = arm7In->rtcMinute;
+      ss = static_cast<int>(arm7In->rtcUnixTime % 60u);
+      return;
+    }
+#endif
+    uint32_t sec = currentEpochSec();
+    hh = static_cast<int>((sec / 3600u) % 24u);
+    mm = static_cast<int>((sec / 60u) % 60u);
+    ss = static_cast<int>(sec % 60u);
+  }
+
   ThemePalette palette() const { return getPalette(progress.settings().darkTheme); }
 };
 

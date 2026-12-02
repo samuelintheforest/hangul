@@ -316,7 +316,7 @@ int main(void) {
       __asm__ volatile("nop\nnop\nnop\nnop" ::: "memory");
     }
     ++frame;
-    if ((frame % 60u) == 0u) {
+    if ((frame % 30u) == 0u) {
       refreshRtcToMailbox();
     }
     sampleInputAndPublish(frame);

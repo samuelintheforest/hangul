@@ -211,6 +211,8 @@ int main(int argc, char** argv) {
   hangu::InputState in{};
   bool prevTouching = false;
   uint32_t prevKeysHeld = 0;
+  uint32_t lastDrawnEpochSec = ctx.currentEpochSec();
+  int redrawFramesLeft = 2; // Covers initial settle + animations (e.g. 12-frame Flashcard flip)
 
 #ifdef __BLOCKSDS__
   while (!ctx.quitRequested) {
@@ -269,24 +271,45 @@ int main(int argc, char** argv) {
     ctx.audio.updateFrame();
     currentScene->update(ctx, in);
 
+    bool hadInput = (in.keysDown != 0) || (in.keysHeld != 0) ||
+                    in.touchDown || in.touchHeld || in.touchUp;
+    if (hadInput) {
+      // Keep rendering smoothly for 16 frames after any input (covers Flashcard 12-frame flip animation)
+      redrawFramesLeft = 16;
+    }
+
     if (ctx.sceneChangePending) {
       ctx.sceneChangePending = false;
       currentScene->onExit(ctx);
       currentScene = makeScene(ctx.requestedScene);
       currentScene->onEnter(ctx);
+      redrawFramesLeft = 4;
     }
     syncVideoMode();
 
-    currentScene->renderTop(ctx, topCanvas);
-    currentScene->renderBottom(ctx, botCanvas);
-    if (ctx.use3DOnTop) {
-      currentScene->render3D(ctx);
-      glFlush(0);
+    uint32_t nowSec = ctx.currentEpochSec();
+    bool clockTicked = (nowSec != lastDrawnEpochSec);
+    if (clockTicked) {
+      lastDrawnEpochSec = nowSec;
+      if (redrawFramesLeft < 1) redrawFramesLeft = 1;
+    }
+
+    bool shouldDraw = ctx.use3DOnTop || (redrawFramesLeft > 0);
+    if (shouldDraw) {
+      if (redrawFramesLeft > 0) redrawFramesLeft--;
+      currentScene->renderTop(ctx, topCanvas);
+      currentScene->renderBottom(ctx, botCanvas);
+      if (ctx.use3DOnTop) {
+        currentScene->render3D(ctx);
+        glFlush(0);
+      }
     }
 
     swiWaitForVBlank();
-    topCanvas.blitToVram(mainGfx);
-    botCanvas.blitToVram(subGfx);
+    if (shouldDraw) {
+      topCanvas.blitToVram(mainGfx);
+      botCanvas.blitToVram(subGfx);
+    }
   }
 
   ctx.persistIfDirty();

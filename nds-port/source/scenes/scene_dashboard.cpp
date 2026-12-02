@@ -190,7 +190,14 @@ public:
     top.drawHLine(0, 23, kScreenW, pal.border);
     top.drawCard(Rect{6, 3, 18, 18}, pal.teal, pal.teal);
     top.drawText(9, 6, "한", pal.white, FontSize::Small12);
-    top.drawText(28, 6, "HANGU DS  Korean 1A Trainer", pal.text, FontSize::Small12);
+    top.drawText(28, 6, "HANGU DS", pal.text, FontSize::Small12);
+
+    int hh = 0, mm = 0, ss = 0;
+    ctx.currentTimeHms(hh, mm, ss);
+    char clkBuf[16];
+    std::snprintf(clkBuf, sizeof(clkBuf), "%02d:%02d:%02d", hh, mm, ss);
+    int clkW = ctx.font.measureWidth(clkBuf, FontSize::Small12);
+    top.drawText(kScreenW - clkW - 8, 6, clkBuf, pal.teal, FontSize::Small12);
 
     // Mastery Stats
     auto verbs = ctx.progress.computeStats(ctx.vocab.entriesInCategory("Verb"), nowSec);
